@@ -129,6 +129,10 @@ label{display:block;font-size:13px;font-weight:700;margin:12px 0 5px}input,selec
     <div class="toolbar"><div><b>Notificações para as oficinas</b><div class="sub">Avisos de atualização do sistema. Aparecem no ícone “i” do SIO de todas as oficinas.</div></div><div class="spacer"></div><button class="primary" id="addNotifBtn">+ Adicionar notificação</button></div>
     <div id="notifList"><div class="empty">Faça login para carregar as notificações.</div></div>
   </section>
+  <section class="panel" style="margin-top:16px">
+    <div class="toolbar"><div><b>Chat do SIO – respostas automáticas</b><div class="sub">Respostas do botão “Ajuda” do SIO. A oficina escreve a dúvida e o chat responde com o que você cadastrar aqui.</div></div><div class="spacer"></div><button class="primary" id="addRespBtn">+ Adicionar resposta</button></div>
+    <div id="respList"><div class="empty">Faça login para carregar as respostas.</div></div>
+  </section>
 </div>
 
 <div class="modal" id="officeModal">
@@ -158,6 +162,28 @@ label{display:block;font-size:13px;font-weight:700;margin:12px 0 5px}input,selec
    <label for="nTitulo">Título *</label><input id="nTitulo" required maxlength="120" placeholder="Ex.: Nova atualização disponível">
    <label for="nMensagem">Mensagem *</label><textarea id="nMensagem" rows="6" required maxlength="2000" placeholder="Escreva o aviso que as oficinas vão receber"></textarea>
    <div class="modal-actions"><button type="button" class="muted-btn" id="cancelNotif">Cancelar</button><button class="primary" type="submit">Publicar</button></div>
+  </form>
+ </div>
+</div>
+
+<div class="modal" id="respModal">
+ <div class="modal-card" style="max-width:600px">
+  <div class="modal-head"><h2 id="respModalTitle">Adicionar resposta</h2><button class="muted-btn" id="closeResp">Fechar</button></div>
+  <form id="respForm">
+   <label for="respTipo">Tipo</label>
+   <select id="respTipo">
+    <option value="pergunta">Pergunta e resposta</option>
+    <option value="boasvindas">Mensagem de boas-vindas (abre o chat)</option>
+    <option value="padrao">Resposta padrão (quando nada combinar)</option>
+   </select>
+   <div id="respPerguntaBox">
+    <label for="respPergunta">Pergunta (aparece como botão no chat) *</label><input id="respPergunta" maxlength="120" placeholder="Ex.: Como imprimir o orçamento?">
+    <label for="respPalavras">Palavras-chave (separadas por vírgula)</label><input id="respPalavras" maxlength="300" placeholder="Ex.: imprimir, impressão, pdf">
+    <div class="sub">O chat compara o que a oficina escreve com a pergunta e com estas palavras. Inclua variações e sinônimos.</div>
+   </div>
+   <label for="respResposta">Resposta *</label><textarea id="respResposta" rows="6" required maxlength="2000" placeholder="Texto que a oficina vai receber"></textarea>
+   <div id="respOrdemBox"><label for="respOrdem">Ordem de exibição (opcional)</label><input id="respOrdem" type="number" step="1" placeholder="1, 2, 3..."></div>
+   <div class="modal-actions"><button type="button" class="muted-btn" id="cancelResp">Cancelar</button><button class="primary" type="submit">Salvar</button></div>
   </form>
  </div>
 </div>
@@ -316,6 +342,7 @@ async function loadAll() {
     $("maxOffices").value = maxOffices || "";
     render();
     await loadNotifs();
+    await loadRespostas();
   } catch(err) {
     $("rows").innerHTML=`<tr><td colspan="7" class="empty">Erro ao carregar: ${esc(err.message)}. Verifique as regras do Firestore e a conexão.</td></tr>`;
   }
@@ -778,38 +805,174 @@ $("notifForm").addEventListener("submit",async e=>{
   } catch(err) { alert("Erro ao salvar a notificação: "+err.message); }
 });
 
+/* ===== Chat do SIO: respostas automáticas (coleção "respostasAutomaticas") ===== */
+let respostas = [];
+let currentRespId = null;
+const TIPOS_RESP = {pergunta:"Pergunta e resposta", boasvindas:"Boas-vindas", padrao:"Resposta padrão"};
+async function loadRespostas() {
+  try {
+    const snap = await getDocs(collection(db,"respostasAutomaticas"));
+    respostas = snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>{
+      const ta = a.tipo==="pergunta" ? 1 : 0, tb = b.tipo==="pergunta" ? 1 : 0;
+      return ta-tb || (Number(a.ordem)||0)-(Number(b.ordem)||0) || (a.criadoEm||0)-(b.criadoEm||0);
+    });
+    renderRespostas();
+  } catch(err) {
+    $("respList").innerHTML = `<div class="empty">Erro ao carregar respostas: ${esc(err.message)}. Confira se as regras do Firestore incluem a coleção <code>respostasAutomaticas</code> (botão “Regras de segurança”).</div>`;
+  }
+}
+function renderRespostas() {
+  if (!respostas.length) { $("respList").innerHTML = '<div class="empty">Nenhuma resposta cadastrada. Use “Adicionar resposta”.</div>'; return; }
+  $("respList").innerHTML = respostas.map(r=>{
+    const tipo = r.tipo || "pergunta";
+    const titulo = tipo==="pergunta" ? (r.pergunta||"Sem pergunta") : TIPOS_RESP[tipo];
+    const chaves = tipo==="pergunta" && r.palavrasChave ? `<div class="sub">Palavras-chave: ${esc(r.palavrasChave)}</div>` : "";
+    return `<div style="display:flex;gap:12px;align-items:flex-start;justify-content:space-between;padding:12px 0;border-bottom:1px solid #edf0f4">
+      <div style="min-width:0;flex:1"><b>${esc(titulo)}</b> <span class="status gray">${esc(TIPOS_RESP[tipo]||tipo)}</span>${chaves}<div style="margin-top:6px;white-space:pre-wrap;word-break:break-word">${esc(r.resposta||"")}</div></div>
+      <div class="actions"><button class="soft" data-raction="edit" data-id="${esc(r.id)}">Editar</button><button class="danger" data-raction="delete" data-id="${esc(r.id)}">Excluir</button></div>
+    </div>`;
+  }).join("");
+}
+function toggleRespCampos() {
+  const ehPergunta = $("respTipo").value==="pergunta";
+  $("respPerguntaBox").classList.toggle("hidden",!ehPergunta);
+  $("respOrdemBox").classList.toggle("hidden",!ehPergunta);
+}
+function openResp(r=null) {
+  currentRespId = r ? r.id : null;
+  $("respModalTitle").textContent = r ? "Editar resposta" : "Adicionar resposta";
+  $("respTipo").value = r?.tipo || "pergunta";
+  $("respPergunta").value = r?.pergunta || "";
+  $("respPalavras").value = r?.palavrasChave || "";
+  $("respResposta").value = r?.resposta || "";
+  $("respOrdem").value = r?.ordem ?? "";
+  toggleRespCampos();
+  $("respModal").classList.add("open");
+}
+function closeResp() { $("respModal").classList.remove("open"); }
+$("respTipo").addEventListener("change",toggleRespCampos);
+$("addRespBtn").addEventListener("click",()=>openResp());
+$("closeResp").addEventListener("click",closeResp);
+$("cancelResp").addEventListener("click",closeResp);
+$("respList").addEventListener("click",async e=>{
+  const b = e.target.closest("button[data-raction]"); if(!b) return;
+  const r = respostas.find(x=>x.id===b.dataset.id); if(!r) return;
+  if (b.dataset.raction==="edit") openResp(r);
+  if (b.dataset.raction==="delete") {
+    if (!confirm("Excluir esta resposta? Ela deixará de aparecer no chat de todas as oficinas.")) return;
+    try { await deleteDoc(doc(db,"respostasAutomaticas",r.id)); await loadRespostas(); }
+    catch(err) { alert("Não foi possível excluir: "+err.message); }
+  }
+});
+$("respForm").addEventListener("submit",async e=>{
+  e.preventDefault();
+  const tipo = $("respTipo").value;
+  const resposta = $("respResposta").value.trim();
+  const pergunta = $("respPergunta").value.trim();
+  if (!resposta) return;
+  if (tipo==="pergunta" && !pergunta) { alert("Informe a pergunta."); return; }
+  try {
+    const agora = Date.now();
+    const dados = {tipo, resposta, pergunta: tipo==="pergunta" ? pergunta : "", palavrasChave: tipo==="pergunta" ? $("respPalavras").value.trim() : "", ordem: tipo==="pergunta" ? (Number($("respOrdem").value)||0) : 0, atualizadoEm:agora};
+    if (tipo!=="pergunta") {
+      // Só existe uma mensagem de boas-vindas e uma resposta padrão.
+      const outras = respostas.filter(x=>x.tipo===tipo && x.id!==currentRespId);
+      if (outras.length) {
+        if (!confirm("Já existe uma resposta do tipo “"+TIPOS_RESP[tipo]+"”. Deseja substituí-la?")) return;
+        for (const o of outras) await deleteDoc(doc(db,"respostasAutomaticas",o.id));
+      }
+    }
+    if (currentRespId) {
+      await setDoc(doc(db,"respostasAutomaticas",currentRespId),dados,{merge:true});
+    } else {
+      await addDoc(collection(db,"respostasAutomaticas"),{...dados,criadoEm:agora,publicadoPor:auth.currentUser.email||""});
+    }
+    closeResp(); await loadRespostas();
+  } catch(err) { alert("Erro ao salvar a resposta: "+err.message); }
+});
+
 const rules = `rules_version = '2';
+
 service cloud.firestore {
   match /databases/{database}/documents {
+
     function isSioAdmin() {
       return request.auth != null
         && request.auth.token.email == 'admin.sio@sio.com';
     }
 
+    // Dados de cada oficina
     match /oficinas/{uid} {
-      // Administrador lista e gerencia os documentos de assinatura.
+
+      // Administrador pode consultar todas as oficinas.
+      // Cada oficina pode consultar somente seu próprio documento.
+      allow get: if isSioAdmin()
+        || (request.auth != null && request.auth.uid == uid);
+
       allow list: if isSioAdmin();
-      allow get: if isSioAdmin() || (request.auth != null && request.auth.uid == uid);
+
+      // Somente o administrador altera o controle das assinaturas.
       allow create, update, delete: if isSioAdmin();
 
-      // Preserve/ajuste estas permissões conforme suas regras atuais do SIO.
-      match /orcamentos/{id} {
-        allow read, write: if request.auth != null && request.auth.uid == uid;
+      // Orçamentos e checklists vinculados
+      match /orcamentos/{orcamentoId} {
+        allow read, write: if request.auth != null
+          && request.auth.uid == uid;
       }
-      match /configuracoes/{id} {
-        allow read, write: if (request.auth != null && request.auth.uid == uid) || isSioAdmin();
+
+      // Configurações, logo e imagens do checklist
+      // (o administrador também pode gravar, para redefinir a senha do Faturamento)
+      match /configuracoes/{configId} {
+        allow read, write: if (request.auth != null
+          && request.auth.uid == uid)
+          || isSioAdmin();
       }
-      match /pagamentos/{id} {
+
+      // Cadastro de clientes da oficina
+      match /clientes/{clienteId} {
+        allow read, write: if request.auth != null
+          && request.auth.uid == uid;
+      }
+
+      // Agenda de veículos da oficina
+      match /agendamentos/{agendamentoId} {
+        allow read, write: if request.auth != null
+          && request.auth.uid == uid;
+      }
+
+      // Aparelhos conectados (limite de usuários)
+      match /dispositivos/{dispositivoId} {
+        allow read, write: if request.auth != null
+          && request.auth.uid == uid;
+      }
+
+      // Números de orçamento já usados (impede repetição)
+      match /numeros/{numeroId} {
+        allow read, write: if request.auth != null
+          && request.auth.uid == uid;
+      }
+
+      // Histórico de pagamentos: somente administrador
+      match /pagamentos/{pagamentoId} {
         allow read, write: if isSioAdmin();
       }
     }
 
-    // Notificações do SIO: qualquer oficina logada lê; só o administrador cria, edita e exclui.
+    // Notificações do SIO: qualquer oficina logada lê;
+    // só o administrador cria, edita e exclui.
     match /notificacoes/{id} {
       allow read: if request.auth != null;
       allow create, update, delete: if isSioAdmin();
     }
 
+    // Respostas automáticas do chat do SIO: qualquer oficina logada lê;
+    // só o administrador cria, edita e exclui.
+    match /respostasAutomaticas/{id} {
+      allow read: if request.auth != null;
+      allow create, update, delete: if isSioAdmin();
+    }
+
+    // Configurações administrativas do SIO
     match /administracao/{documento} {
       allow read, write: if isSioAdmin();
     }
