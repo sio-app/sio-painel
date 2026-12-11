@@ -130,7 +130,7 @@ label{display:block;font-size:13px;font-weight:700;margin:12px 0 5px}input,selec
     <div id="notifList"><div class="empty">Faça login para carregar as notificações.</div></div>
   </section>
   <section class="panel" style="margin-top:16px">
-    <div class="toolbar"><div><b>Chat do SIO – respostas automáticas</b><div class="sub">Respostas do botão “Ajuda” do SIO. A oficina escreve a dúvida e o chat responde com o que você cadastrar aqui.</div></div><div class="spacer"></div><button class="primary" id="addRespBtn">+ Adicionar resposta</button></div>
+    <div class="toolbar"><div><b>Chat do SIO – respostas automáticas</b><div class="sub">Respostas do botão “Ajuda” do SIO. A oficina escreve a dúvida e o chat responde com o que você cadastrar aqui.</div></div><div class="spacer"></div><button class="soft" id="importRespBtn">Importar respostas prontas</button><button class="primary" id="addRespBtn">+ Adicionar resposta</button></div>
     <div id="respList"><div class="empty">Faça login para carregar as respostas.</div></div>
   </section>
 </div>
@@ -817,6 +817,7 @@ async function loadRespostas() {
       return ta-tb || (Number(a.ordem)||0)-(Number(b.ordem)||0) || (a.criadoEm||0)-(b.criadoEm||0);
     });
     renderRespostas();
+    semearRespostasSeVazio();
   } catch(err) {
     $("respList").innerHTML = `<div class="empty">Erro ao carregar respostas: ${esc(err.message)}. Confira se as regras do Firestore incluem a coleção <code>respostasAutomaticas</code> (botão “Regras de segurança”).</div>`;
   }
@@ -889,6 +890,284 @@ $("respForm").addEventListener("submit",async e=>{
     }
     closeResp(); await loadRespostas();
   } catch(err) { alert("Erro ao salvar a resposta: "+err.message); }
+});
+
+/* Respostas prontas do chat: 1 boas-vindas, 1 resposta padrão e 36 perguntas. Depois de importadas, podem ser editadas e excluídas normalmente. */
+const RESPOSTAS_PRONTAS = [
+ {
+  "tipo": "boasvindas",
+  "pergunta": "",
+  "palavras": "",
+  "resposta": "Olá! Sou o assistente do SIO. Toque em uma das dúvidas abaixo ou escreva a sua pergunta que eu respondo."
+ },
+ {
+  "tipo": "padrao",
+  "pergunta": "",
+  "palavras": "",
+  "resposta": "Não encontrei uma resposta automática para essa dúvida. Toque em uma das perguntas sugeridas ou tente escrever com outras palavras. Se não resolver, entre em contato com o suporte do SIO."
+ },
+ {
+  "tipo": "pergunta",
+  "pergunta": "Como criar um orçamento?",
+  "palavras": "criar orçamento, novo orçamento, fazer orçamento, começar, iniciar, novo registro",
+  "resposta": "Na tela principal, preencha cliente, telefone, veículo, placa e ano. Depois adicione os itens em Peça / Serviço, marcando Troca, Reparo ou Pintura e informando os valores. O orçamento é salvo automaticamente quando os dados obrigatórios estão preenchidos. Para começar outro, toque em Novo."
+ },
+ {
+  "tipo": "pergunta",
+  "pergunta": "Por que não consigo salvar o orçamento?",
+  "palavras": "não salva, não consigo salvar, erro ao salvar, preencha, atenção para salvar, campos obrigatórios",
+  "resposta": "Para salvar é preciso ter: nome do cliente, telefone com DDD, modelo do veículo, placa com 7 caracteres, ano com 4 dígitos e pelo menos um item com valor de mão de obra (na troca, o valor da peça é opcional). O aviso na tela mostra exatamente o que está faltando."
+ },
+ {
+  "tipo": "pergunta",
+  "pergunta": "Apareceu \"salvo apenas neste aparelho\". O que fazer?",
+  "palavras": "salvo apenas neste aparelho, nuvem, sem internet, sincronizar, internet, offline",
+  "resposta": "Significa que o registro ficou salvo no aparelho, mas não foi enviado para a nuvem. Verifique a conexão com a internet e toque em Salvar novamente. Quando o envio funciona, aparece a mensagem de salvo no dispositivo e na nuvem."
+ },
+ {
+  "tipo": "pergunta",
+  "pergunta": "Como transformar o orçamento em Ordem de Serviço?",
+  "palavras": "ordem de serviço, os, converter, transformar, aprovar orçamento, serviço concluído, virar os",
+  "resposta": "No campo do tipo de documento, no topo do formulário, troque ORÇAMENTO por ORDEM DE SERVIÇO. O status passa para Serviço Concluído e o sistema registra a data em que virou OS, que é a data usada no Faturamento."
+ },
+ {
+  "tipo": "pergunta",
+  "pergunta": "Como imprimir?",
+  "palavras": "imprimir, impressão, imprimindo, impressora, papel",
+  "resposta": "Preencha o registro e toque no botão Imprimir, na parte de baixo da tela principal. Escolha a impressora ou salve como PDF."
+ },
+ {
+  "tipo": "pergunta",
+  "pergunta": "Como enviar o orçamento pelo WhatsApp?",
+  "palavras": "whatsapp, zap, enviar pdf, mandar para o cliente, compartilhar, enviar orçamento",
+  "resposta": "Toque no botão WhatsApp, na parte de baixo da tela principal. O sistema gera o PDF do registro para você enviar ao cliente."
+ },
+ {
+  "tipo": "pergunta",
+  "pergunta": "O que é o botão Gerar OS?",
+  "palavras": "gerar os, os sem valores, ordem de serviço sem valores, produção, funcionário, mecânico",
+  "resposta": "O botão Gerar OS cria a Ordem de Serviço para a produção, sem valores e sem logotipo, e abre a impressão. É a via para entregar à equipe que executa o serviço."
+ },
+ {
+  "tipo": "pergunta",
+  "pergunta": "Como achar um orçamento antigo?",
+  "palavras": "histórico, buscar, procurar, achar orçamento, consultar, placa, registro antigo",
+  "resposta": "Toque em Histórico. No campo de busca digite a placa, o cliente, o veículo ou o número. Toque no registro para abrir e continuar editando."
+ },
+ {
+  "tipo": "pergunta",
+  "pergunta": "Como excluir um orçamento?",
+  "palavras": "excluir orçamento, apagar orçamento, deletar, remover registro, lixeira",
+  "resposta": "Abra o Histórico e toque no ícone da lixeira do registro. O sistema pede confirmação antes de excluir."
+ },
+ {
+  "tipo": "pergunta",
+  "pergunta": "Apareceu \"já existe um registro com o Nº\". O que fazer?",
+  "palavras": "número repetido, nº repetido, número já existe, mesmo número, nº reg, numeração",
+  "resposta": "Cada registro precisa ter um número diferente. O sistema manteve o número anterior; informe outro número no campo Nº Reg. Se o número foi usado em outro aparelho, o sistema renumera o registro automaticamente e avisa."
+ },
+ {
+  "tipo": "pergunta",
+  "pergunta": "Como adicionar mais peças ou serviços?",
+  "palavras": "adicionar item, adicionar peça, mais itens, nova linha, incluir serviço, item",
+  "resposta": "Em Peça / Serviço, toque em + Adicionar Peça / Item. Descreva o item, marque Troca, Reparo e/ou Pintura e informe os valores. A lixeira da linha remove o item."
+ },
+ {
+  "tipo": "pergunta",
+  "pergunta": "Como preencher o item falando?",
+  "palavras": "voz, falar, microfone, ditar, preencher por voz, comando de voz",
+  "resposta": "Toque em Preencher Item por Voz e fale o item. Se o navegador pedir, libere a permissão do microfone. Se não ouvir nada, toque no botão e fale novamente."
+ },
+ {
+  "tipo": "pergunta",
+  "pergunta": "Como usar o Checklist de avarias?",
+  "palavras": "checklist, avarias, vistoria, fotos do veículo, entrada do veículo, estado do carro",
+  "resposta": "Toque em Checklist na barra superior. O orçamento precisa estar salvo antes. No checklist você registra o estado do veículo, marca as avarias, adiciona fotos e pode gerar o PDF."
+ },
+ {
+  "tipo": "pergunta",
+  "pergunta": "Como ver o faturamento?",
+  "palavras": "faturamento, relatório, quanto faturei, total do mês, receita, período",
+  "resposta": "Toque em Faturamento na barra superior, escolha a Data Inicial e a Data Final e toque em Filtrar Período. Para o relatório em PDF, toque em Gerar PDF Faturamento. Entram as Ordens de Serviço (serviço concluído) do período, pela data em que viraram OS."
+ },
+ {
+  "tipo": "pergunta",
+  "pergunta": "Por que o faturamento está vazio?",
+  "palavras": "faturamento zerado, faturamento vazio, nenhuma ordem de serviço, não aparece no faturamento, sumiu",
+  "resposta": "O Faturamento só soma Ordens de Serviço. Confirme se o registro foi trocado de ORÇAMENTO para ORDEM DE SERVIÇO e se a data de conclusão está dentro do período filtrado."
+ },
+ {
+  "tipo": "pergunta",
+  "pergunta": "Como colocar senha no Faturamento?",
+  "palavras": "senha faturamento, proteger faturamento, definir senha, alterar senha, remover senha, senha do faturamento",
+  "resposta": "Vá em Config, no cartão Senha do Faturamento, e toque em Definir senha. Depois, no mesmo lugar, você pode Alterar ou Remover a senha."
+ },
+ {
+  "tipo": "pergunta",
+  "pergunta": "Esqueci a senha do Faturamento",
+  "palavras": "esqueci senha faturamento, perdi a senha do faturamento, redefinir senha faturamento, recuperar senha faturamento",
+  "resposta": "Entre em contato com o suporte do SIO, que redefine a senha do Faturamento pelo painel. Depois você define uma nova em Config."
+ },
+ {
+  "tipo": "pergunta",
+  "pergunta": "Como colocar o logotipo da oficina?",
+  "palavras": "logo, logotipo, logomarca, imagem da oficina, trocar logo, excluir logo",
+  "resposta": "Vá em Config, no cartão Logotipo, escolha a imagem e toque em Salvar Configurações. Para tirar, use o botão Excluir logotipo."
+ },
+ {
+  "tipo": "pergunta",
+  "pergunta": "Como alterar os dados da oficina?",
+  "palavras": "dados da oficina, nome da oficina, endereço, cnpj, telefone da oficina, cep, slogan, configurar oficina",
+  "resposta": "Vá em Config, preencha nome, slogan, endereço, CEP, CNPJ e telefone e toque em Salvar Configurações. Esses dados são usados nos documentos da oficina."
+ },
+ {
+  "tipo": "pergunta",
+  "pergunta": "Para que serve o perfil da oficina?",
+  "palavras": "perfil da oficina, funilaria, mecânica, hora técnica, seguradora, tipo de oficina",
+  "resposta": "Em Config, no cartão Perfil da oficina, você escolhe entre Funilaria e Pintura, Mecânica ou Funilaria e Pintura Hora Técnica, conforme o tipo de serviço da sua oficina. Depois de trocar, toque em Salvar Configurações."
+ },
+ {
+  "tipo": "pergunta",
+  "pergunta": "Como configurar a mão de obra?",
+  "palavras": "mão de obra, valor da hora, hora trabalhada, valor por hora, hora técnica",
+  "resposta": "Vá em Config e toque em Mão de obra. Informe o valor por hora trabalhada (R$) e salve. Esse valor é usado para calcular a mão de obra a partir das horas."
+ },
+ {
+  "tipo": "pergunta",
+  "pergunta": "Como cadastrar clientes?",
+  "palavras": "cadastro de clientes, cadastrar cliente, novo cliente, editar cliente, excluir cliente, cpf",
+  "resposta": "Vá em Config e toque em Cadastro de Clientes. Informe nome, telefone (11 números, com DDD) e CPF. Você pode editar ou excluir clientes cadastrados e buscar por nome, telefone ou CPF."
+ },
+ {
+  "tipo": "pergunta",
+  "pergunta": "Como exportar a lista de clientes?",
+  "palavras": "exportar clientes, planilha de clientes, csv, baixar clientes, excel",
+  "resposta": "Em Config > Cadastro de Clientes, toque em Exportar clientes (CSV). O arquivo abre em planilhas como o Excel."
+ },
+ {
+  "tipo": "pergunta",
+  "pergunta": "Como cadastrar autopeças?",
+  "palavras": "autopeças, autopeça, fornecedor, cadastrar autopeça, loja de peças",
+  "resposta": "Vá em Config e toque em Autopeças (cotação). Informe o nome da autopeça e o WhatsApp com DDD, por exemplo (22) 99999-9999."
+ },
+ {
+  "tipo": "pergunta",
+  "pergunta": "Como cotar peças pelo WhatsApp?",
+  "palavras": "cotar peças, cotação, orçar peças, pedir preço de peça, cotar whatsapp",
+  "resposta": "Primeiro cadastre as autopeças em Config. No orçamento, marque Troca em pelo menos um item, com a descrição da peça, e toque em Cotar peças no WhatsApp. Você pode editar a mensagem antes de enviar para a autopeça."
+ },
+ {
+  "tipo": "pergunta",
+  "pergunta": "Como agendar a entrada de um veículo?",
+  "palavras": "agendar, agendamento, marcar data, data de entrada, previsão de saída, agendar veículo, agenda",
+  "resposta": "No orçamento, toque no botão azul Agendar, que fica entre os dados do veículo e Peça / Serviço. Toque no calendário primeiro no dia de entrada e depois no dia da previsão de saída e confirme. Cliente, veículo e número do orçamento vão junto para a agenda."
+ },
+ {
+  "tipo": "pergunta",
+  "pergunta": "Onde vejo os veículos agendados?",
+  "palavras": "agenda de veículos, ver agenda, veículos agendados, calendário, quem vem hoje, quais carros",
+  "resposta": "Vá em Config e toque em Agenda de veículos. Os dias com entrada aparecem marcados em azul e os dias com o veículo na oficina em tom claro. Toque em um dia marcado para ver os veículos daquele dia."
+ },
+ {
+  "tipo": "pergunta",
+  "pergunta": "O que é agendamento livre?",
+  "palavras": "agendamento livre, sem orçamento, cliente vai deixar o carro, agendar sem orçamento, orçar na hora",
+  "resposta": "É para o cliente que ainda não tem orçamento, mas vai levar o carro para orçar na hora. Em Config > Agenda de veículos, toque em + Agendamento livre, informe cliente, telefone, placa e veículo e marque as datas de entrada e saída."
+ },
+ {
+  "tipo": "pergunta",
+  "pergunta": "O cliente desmarcou. Como apagar ou reagendar?",
+  "palavras": "desmarcar, cancelar agendamento, reagendar, apagar agendamento, mudar data, remarcar, cliente desmarcou",
+  "resposta": "Abra Config > Agenda de veículos e toque no dia do agendamento. No cartão do veículo, toque em Reagendar para escolher novas datas ou em Apagar para remover. Em um orçamento já agendado, o botão Agendar também abre o reagendamento."
+ },
+ {
+  "tipo": "pergunta",
+  "pergunta": "Para que servem as notificações?",
+  "palavras": "notificações, notificação, aviso, atualização, novidade, ícone i, bolinha vermelha",
+  "resposta": "O ícone \"i\" no canto superior direito aparece quando há avisos do SIO, como novidades e atualizações. A bolinha vermelha mostra quantos ainda não foram lidos. Toque no título para abrir a mensagem."
+ },
+ {
+  "tipo": "pergunta",
+  "pergunta": "Esqueci minha senha de acesso",
+  "palavras": "esqueci minha senha, redefinir senha, recuperar senha, trocar senha de login, não consigo entrar, login",
+  "resposta": "Na tela de login, digite seu e-mail e toque em Esqueci minha senha. Enviamos um link para redefinir. Confira a caixa de entrada e também a pasta de spam."
+ },
+ {
+  "tipo": "pergunta",
+  "pergunta": "Apareceu \"acesso suspenso\"",
+  "palavras": "acesso suspenso, bloqueado, assinatura vencida, pagamento, mensalidade, vencimento, renovar",
+  "resposta": "O acesso é suspenso quando a assinatura vence ou há pendência de pagamento. Entre em contato com o suporte do SIO para regularizar. Depois de ativada, é só entrar novamente."
+ },
+ {
+  "tipo": "pergunta",
+  "pergunta": "Fui desconectado: \"conta acessada em outro aparelho\"",
+  "palavras": "desconectado, outro aparelho, limite de aparelhos, aparelhos, deslogou, caiu a conta, limite de usuários",
+  "resposta": "Cada assinatura tem um limite de aparelhos conectados ao mesmo tempo. Quando outro aparelho entra além do limite, o mais antigo é desconectado. Se precisar de mais aparelhos, fale com o suporte."
+ },
+ {
+  "tipo": "pergunta",
+  "pergunta": "Como sair da conta?",
+  "palavras": "sair, sair da conta, logout, deslogar, trocar de conta, encerrar sessão",
+  "resposta": "Vá em Config e toque em Sair da conta. Seus registros continuam salvos e voltam quando você entrar de novo."
+ },
+ {
+  "tipo": "pergunta",
+  "pergunta": "Meus dados aparecem em outro aparelho?",
+  "palavras": "outro aparelho, outro celular, trocar de celular, meus dados, sincronização, recuperar orçamentos, celular novo",
+  "resposta": "Sim. Ao entrar com o mesmo e-mail e senha em outro aparelho, os orçamentos, clientes e configurações são baixados da nuvem. Para isso o registro precisa ter sido salvo com internet."
+ },
+ {
+  "tipo": "pergunta",
+  "pergunta": "Como falar com o suporte?",
+  "palavras": "suporte, atendente, falar com alguém, contato, humano, ajuda, problema, não resolveu",
+  "resposta": "Se não encontrou a resposta aqui, entre em contato com o suporte do SIO. Explique o que aconteceu e, se aparecer uma mensagem de erro na tela, informe o texto dela."
+ }
+];
+async function importarRespostasProntas() {
+  await loadRespostas();
+  const jaPerguntas = new Set(respostas.filter(x=>(x.tipo||"pergunta")==="pergunta").map(x=>String(x.pergunta||"").trim().toLowerCase()));
+  const base = Date.now();
+  let criadas = 0, ordem = 0;
+  for (let i=0;i<RESPOSTAS_PRONTAS.length;i++) {
+    const r = RESPOSTAS_PRONTAS[i];
+    if (r.tipo!=="pergunta") {
+      if (respostas.some(x=>x.tipo===r.tipo)) continue;
+    } else {
+      ordem++;
+      if (jaPerguntas.has(r.pergunta.trim().toLowerCase())) continue;
+    }
+    await addDoc(collection(db,"respostasAutomaticas"),{
+      tipo:r.tipo, pergunta:r.pergunta, palavrasChave:r.palavras, resposta:r.resposta,
+      ordem: r.tipo==="pergunta" ? ordem : 0,
+      criadoEm: base+i, atualizadoEm: base+i, publicadoPor: auth.currentUser.email||""
+    });
+    criadas++;
+  }
+  await loadRespostas();
+  return criadas;
+}
+// Na primeira vez que o painel abre com a lista vazia, cadastra as respostas prontas sozinho.
+// Depois disso elas são suas: se você excluir todas, elas NÃO voltam (a marca fica em administracao/configuracoes).
+let seedRespChecado = false;
+async function semearRespostasSeVazio() {
+  if (seedRespChecado) return;
+  seedRespChecado = true;
+  try {
+    const ref = doc(db,"administracao","configuracoes");
+    const snap = await getDoc(ref);
+    if (snap.exists() && snap.data().respostasProntasImportadas) return;
+    if (respostas.length === 0) await importarRespostasProntas();
+    await setDoc(ref,{respostasProntasImportadas:true},{merge:true});
+  } catch(err) { console.warn("Não foi possível cadastrar as respostas prontas automaticamente:", err); }
+}
+$("importRespBtn").addEventListener("click",async ()=>{
+  if (!confirm("Importar as respostas prontas do chat? Cada uma poderá ser editada ou excluída depois. O que já estiver cadastrado com a mesma pergunta não será repetido.")) return;
+  const btn = $("importRespBtn"); btn.disabled = true;
+  try {
+    const criadas = await importarRespostasProntas();
+    alert(criadas ? criadas+" respostas importadas. Use Editar ou Excluir em cada uma para ajustar." : "Todas as respostas prontas já estavam cadastradas.");
+  } catch(err) { alert("Erro ao importar: "+err.message); }
+  finally { btn.disabled = false; }
 });
 
 const rules = `rules_version = '2';
