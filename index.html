@@ -59,6 +59,7 @@ label{display:block;font-size:13px;font-weight:700;margin:12px 0 5px}input,selec
 .table-wrap{overflow:auto}table{border-collapse:collapse;width:100%;min-width:900px}th,td{text-align:left;padding:12px 10px;border-bottom:1px solid #edf0f4;vertical-align:middle}th{font-size:12px;color:#64748b;text-transform:uppercase;letter-spacing:.04em;background:#f8fafc}td{font-size:14px}.sub{color:var(--muted);font-size:12px}.status{display:inline-flex;align-items:center;gap:6px;padding:5px 9px;border-radius:99px;font-size:12px;font-weight:750;white-space:nowrap}.green{background:#dcfce7;color:#166534}.orange{background:#ffedd5;color:#9a4b00}.red{background:#fee2e2;color:#991b1b}.gray{background:#eef2f6;color:#475569}.actions{display:flex;gap:6px;flex-wrap:wrap}.actions button{padding:7px 9px;font-size:12px}
 .notice{border-radius:10px;padding:12px 14px;margin:12px 0;font-size:13px}.notice.warn{background:#fff4e5;color:#854d0e;border:1px solid #fed7aa}.notice.info{background:#eaf4ff;color:#174b75;border:1px solid #bfdbfe}.hidden{display:none!important}
 .modal{position:fixed;inset:0;background:#0b1728a8;display:none;align-items:center;justify-content:center;padding:16px;z-index:20}.modal.open{display:flex}.modal-card{background:white;border-radius:16px;padding:22px;width:min(720px,100%);max-height:92vh;overflow:auto}.modal-head{display:flex;justify-content:space-between;align-items:center;gap:10px}.modal-head h2{margin:0}.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}.full{grid-column:1/-1}.modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
+.orc-row{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;padding:12px;border-bottom:1px solid #edf0f4;border-radius:10px}.orc-row.pendente{background:#fff7ed;border:1px solid #fed7aa;margin:8px 0}
 .empty{text-align:center;padding:38px;color:var(--muted)}.footer{color:var(--muted);font-size:12px;margin-top:18px}
 @media(max-width:900px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.wrap{padding:14px}}
 @media(max-width:520px){.grid{grid-template-columns:1fr 1fr;gap:8px}.stat{padding:12px}.stat .v{font-size:22px}.top{align-items:flex-start}.top .actions{justify-content:flex-end}.form-grid{grid-template-columns:1fr}.full{grid-column:auto}.wrap{padding:10px}}
@@ -89,7 +90,7 @@ label{display:block;font-size:13px;font-weight:700;margin:12px 0 5px}input,selec
   </header>
 
   <div class="notice info">
-    <b>Como funciona:</b> cadastre aqui o UID do usuário criado no Firebase Authentication. O painel grava o controle da assinatura no documento <code>oficinas/UID</code>, que o sistema SIO já consulta no login para verificar o campo <code>ativo</code>.
+    <b>Como funciona:</b> cadastre aqui o UID do usuário criado no Firebase Authentication. O painel grava o controle da assinatura no documento <code>oficinas/UID</code>, que o sistema SIO já consulta no login para verificar o campo <code>ativo</code>. A mensalidade de cada oficina é calculada: valor base (1 administrador) + adicional por orçamentista <b>ativo</b> (valores ajustáveis na seção Preços).
   </div>
   <div id="capacityNotice" class="notice warn hidden"></div>
 
@@ -117,6 +118,22 @@ label{display:block;font-size:13px;font-weight:700;margin:12px 0 5px}input,selec
     <div class="footer">O contador considera os documentos existentes em <code>oficinas</code> que o painel consegue ler. Contas do Authentication ainda não vinculadas não aparecem aqui.</div>
   </section>
   <section class="panel" style="margin-top:16px">
+    <div class="toolbar"><div><b>Orçamentistas</b> <span id="orcBadge" class="status orange hidden"></span><div class="sub">Funcionários convidados pelo dono da oficina no SIO. Quem está aguardando ativação só ganha acesso — e só entra na cobrança — depois que você ativar aqui.</div></div></div>
+    <div id="orcList"><div class="empty">Faça login para carregar os orçamentistas.</div></div>
+  </section>
+
+  <section class="panel" style="margin-top:16px">
+    <div class="toolbar"><div><b>Preços</b><div class="sub">Plano básico: 1 administrador. Cada orçamentista ativo soma o adicional à mensalidade da oficina.</div></div><div class="spacer"></div></div>
+    <div style="display:flex;gap:10px;align-items:end;flex-wrap:wrap;max-width:640px">
+      <div style="flex:1;min-width:180px"><label for="priceBase">Valor base mensal (R$)</label><input id="priceBase" type="number" min="0" step="0.01" value="49.90"></div>
+      <div style="flex:1;min-width:180px"><label for="priceOrc">Adicional por orçamentista ativo (R$/mês)</label><input id="priceOrc" type="number" min="0" step="0.01" value="20.00"></div>
+      <button class="primary" id="savePricesBtn">Salvar preços</button>
+    </div>
+    <div class="sub" id="pricesInfo" style="margin-top:8px"></div>
+    <div class="footer">Ao salvar, a mensalidade de todas as oficinas é recalculada e gravada (base + adicional × orçamentistas ativos), substituindo valores antigos. Orçamentista aguardando ativação ou desativado não é cobrado. O reajuste vale para os próximos pagamentos; pagamentos já registrados não mudam.</div>
+  </section>
+
+  <section class="panel" style="margin-top:16px">
     <div class="toolbar"><div><b>Configuração comercial</b><div class="sub">Defina o limite de assinaturas que deseja acompanhar.</div></div><div class="spacer"></div></div>
     <div style="display:flex;gap:10px;align-items:end;max-width:480px">
       <div style="flex:1"><label for="maxOffices">Limite de oficinas</label><input id="maxOffices" type="number" min="0" step="1" placeholder="Ex.: 100"></div>
@@ -129,9 +146,10 @@ label{display:block;font-size:13px;font-weight:700;margin:12px 0 5px}input,selec
     <div class="toolbar"><div><b>Notificações para as oficinas</b><div class="sub">Avisos de atualização do sistema. Aparecem no ícone “i” do SIO de todas as oficinas.</div></div><div class="spacer"></div><button class="primary" id="addNotifBtn">+ Adicionar notificação</button></div>
     <div id="notifList"><div class="empty">Faça login para carregar as notificações.</div></div>
   </section>
+
   <section class="panel" style="margin-top:16px">
-    <div class="toolbar"><div><b>Chat do SIO – respostas automáticas</b><div class="sub">Respostas do botão “Ajuda” do SIO. A oficina escreve a dúvida e o chat responde com o que você cadastrar aqui.</div></div><div class="spacer"></div><button class="soft" id="importRespBtn">Importar respostas prontas</button><button class="primary" id="addRespBtn">+ Adicionar resposta</button></div>
-    <div id="respList"><div class="empty">Faça login para carregar as respostas.</div></div>
+    <div class="toolbar"><div><b>Respostas automáticas do chat SIO</b><div class="sub">Respostas que o chat do SIO usa quando a oficina escreve uma dúvida. Separe as palavras-chave por vírgula.</div></div><div class="spacer"></div><button class="primary" id="addChatBtn">+ Adicionar resposta</button></div>
+    <div id="chatList"><div class="empty">Faça login para carregar as respostas do chat.</div></div>
   </section>
 </div>
 
@@ -144,7 +162,7 @@ label{display:block;font-size:13px;font-weight:700;margin:12px 0 5px}input,selec
     <div><label for="fName">Nome da oficina *</label><input id="fName" required placeholder="Nome comercial"></div>
     <div><label for="fEmail">E-mail de login *</label><input id="fEmail" type="email" required></div>
     <div><label for="fPlan">Plano</label><select id="fPlan"><option>Mensal</option><option>Trimestral</option><option>Semestral</option><option>Anual</option><option>Personalizado</option></select></div>
-    <div><label for="fPrice">Valor da assinatura (R$)</label><input id="fPrice" type="number" min="0" step="0.01" value="49.90"></div>
+    <div><label for="fPrice">Mensalidade calculada (R$)</label><input id="fPrice" type="number" min="0" step="0.01" value="49.90" readonly style="background:#f1f5f9;color:#475569"><div class="sub" id="fPriceInfo"></div></div>
     <div><label for="fDue">Próximo vencimento *</label><input id="fDue" type="date" required></div>
     <div><label for="fLimit">Limite de usuários da oficina</label><input id="fLimit" type="number" min="1" step="1" value="1"></div>
     <div class="full"><label for="fNotes">Observações</label><textarea id="fNotes" rows="3" placeholder="Informações administrativas (opcional)"></textarea></div>
@@ -166,24 +184,16 @@ label{display:block;font-size:13px;font-weight:700;margin:12px 0 5px}input,selec
  </div>
 </div>
 
-<div class="modal" id="respModal">
- <div class="modal-card" style="max-width:600px">
-  <div class="modal-head"><h2 id="respModalTitle">Adicionar resposta</h2><button class="muted-btn" id="closeResp">Fechar</button></div>
-  <form id="respForm">
-   <label for="respTipo">Tipo</label>
-   <select id="respTipo">
-    <option value="pergunta">Pergunta e resposta</option>
-    <option value="boasvindas">Mensagem de boas-vindas (abre o chat)</option>
-    <option value="padrao">Resposta padrão (quando nada combinar)</option>
-   </select>
-   <div id="respPerguntaBox">
-    <label for="respPergunta">Pergunta (aparece como botão no chat) *</label><input id="respPergunta" maxlength="120" placeholder="Ex.: Como imprimir o orçamento?">
-    <label for="respPalavras">Palavras-chave (separadas por vírgula)</label><input id="respPalavras" maxlength="300" placeholder="Ex.: imprimir, impressão, pdf">
-    <div class="sub">O chat compara o que a oficina escreve com a pergunta e com estas palavras. Inclua variações e sinônimos.</div>
-   </div>
-   <label for="respResposta">Resposta *</label><textarea id="respResposta" rows="6" required maxlength="2000" placeholder="Texto que a oficina vai receber"></textarea>
-   <div id="respOrdemBox"><label for="respOrdem">Ordem de exibição (opcional)</label><input id="respOrdem" type="number" step="1" placeholder="1, 2, 3..."></div>
-   <div class="modal-actions"><button type="button" class="muted-btn" id="cancelResp">Cancelar</button><button class="primary" type="submit">Salvar</button></div>
+
+<div class="modal" id="chatModal">
+ <div class="modal-card" style="max-width:560px">
+  <div class="modal-head"><h2 id="chatModalTitle">Adicionar resposta do chat</h2><button class="muted-btn" id="closeChat">Fechar</button></div>
+  <form id="chatForm">
+   <label for="cTitulo">Título (opcional)</label><input id="cTitulo" maxlength="120" placeholder="Ex.: Como salvar um orçamento">
+   <label for="cPalavras">Palavras-chave ou pergunta de referência *</label><textarea id="cPalavras" rows="3" required maxlength="1000" placeholder="Ex.: salvar orçamento, gravar orçamento, como salvo"></textarea>
+   <label for="cResposta">Resposta automática *</label><textarea id="cResposta" rows="6" required maxlength="3000" placeholder="Escreva a resposta que aparecerá no chat do SIO"></textarea>
+   <label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input id="cAtivo" type="checkbox" checked style="width:auto"> Resposta ativa</label>
+   <div class="modal-actions"><button type="button" class="muted-btn" id="cancelChat">Cancelar</button><button class="primary" type="submit">Salvar resposta</button></div>
   </form>
  </div>
 </div>
@@ -193,7 +203,7 @@ label{display:block;font-size:13px;font-weight:700;margin:12px 0 5px}input,selec
   <div class="modal-head"><h2>Confirmar pagamento</h2><button class="muted-btn" id="closePayment">Fechar</button></div>
   <p id="paymentOffice" class="sub"></p>
   <form id="paymentForm">
-   <label for="pAmount">Valor recebido (R$)</label><input id="pAmount" type="number" min="0" step="0.01" required readonly style="background:#f1f5f9;color:#475569"><div class="sub">Valor definido em “Editar” (valor da assinatura). Para mudar, edite a oficina.</div>
+   <label for="pAmount">Valor recebido (R$)</label><input id="pAmount" type="number" min="0" step="0.01" required readonly style="background:#f1f5f9;color:#475569"><div class="sub">Mensalidade calculada (valor base + orçamentistas ativos). Para mudar, ajuste a seção Preços ou ative/desative orçamentistas.</div>
    <label for="pDate">Data do pagamento</label><input id="pDate" type="date" required>
    <label for="pNextDue">Próximo vencimento</label><input id="pNextDue" type="date" required><div class="sub" id="pPlanInfo"></div>
    <label for="pMethod">Forma de pagamento</label><select id="pMethod"><option>PIX</option><option>Transferência</option><option>Dinheiro</option><option>Cartão</option><option>Boleto</option><option>Bitcoin</option><option>USDT</option><option>Outro</option></select>
@@ -239,10 +249,10 @@ label{display:block;font-size:13px;font-weight:700;margin:12px 0 5px}input,selec
 <div class="modal" id="rulesModal">
  <div class="modal-card">
   <div class="modal-head"><h2>Regras de segurança do Firestore</h2><button class="muted-btn" id="closeRules">Fechar</button></div>
-  <div class="notice warn"><b>Obrigatório antes de publicar:</b> substitua o e-mail de exemplo pelo e-mail administrativo real e integre estas permissões às regras existentes. Não substitua as regras atuais sem preservar as permissões que o SIO usa para orçamentos e configurações.</div>
-  <p>O painel verifica o e-mail na interface, mas a segurança real precisa ser aplicada no Firestore. Este exemplo permite ao administrador listar e administrar documentos raiz das oficinas, enquanto cada oficina continua lendo seus próprios dados.</p>
+  <div class="notice warn"><b>Não cole regras antigas:</b> este painel não embute mais uma cópia das regras, para não ficar desatualizado nem divergir da versão publicada.</div>
+  <p>As regras completas e atuais do Firestore estão no arquivo <code>regras-firestore-completas.txt</code>, publicado no Firebase (Firestore &gt; Regras). É esse arquivo que vale — inclusive para as coleções do perfil orçamentista (<code>convites</code>, <code>acessos</code> e <code>administracao/precos</code>). O texto abaixo é só um resumo de conferência e não substitui o arquivo.</p>
   <textarea id="rulesText" rows="18" readonly style="font-family:monospace;font-size:12px"></textarea>
-  <div class="modal-actions"><button class="primary" id="copyRules">Copiar regras</button></div>
+  <div class="modal-actions"><button class="primary" id="copyRules">Copiar aviso</button></div>
  </div>
 </div>
 
@@ -272,6 +282,10 @@ let offices = [];
 let currentEditUid = null;
 let currentPaymentUid = null;
 let maxOffices = 0;
+let acessos = [];
+let acessosOk = false;
+let acessosErro = "";
+let precos = {valorBase:49.90, valorOrcamentista:20};
 
 const $ = id => document.getElementById(id);
 const todayISO = () => {
@@ -282,6 +296,59 @@ const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;",
 const money = value => Number(value || 0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
 const dateBR = value => value ? String(value).split("-").reverse().join("/") : "—";
 const isAdmin = user => !!user && ADMIN_EMAILS.map(x=>x.toLowerCase()).includes((user.email||"").toLowerCase());
+
+/* Mensalidade: valor base (1 administrador) + adicional x orçamentistas ATIVOS.
+   Aguardando ativação e desativado não entram na cobrança. */
+/* mensalidade:inicio */
+const round2 = value => Math.round((Number(value)||0)*100)/100;
+function contagemOrcamentistas(uid) {
+  const lista = acessos.filter(a => a.oficinaUid === uid && (!a.perfil || a.perfil === "orcamentista"));
+  return {
+    ativos: lista.filter(a => a.status === "ativo").length,
+    aguardando: lista.filter(a => a.status === "aguardando_ativacao").length,
+    desativados: lista.filter(a => a.status === "desativado").length
+  };
+}
+function mensalidadeCalculada(uid) {
+  return round2(precos.valorBase + precos.valorOrcamentista * contagemOrcamentistas(uid).ativos);
+}
+/* mensalidade:fim */
+function nomeOficinaPorUid(uid) {
+  const o = offices.find(x => x.uid === uid);
+  return o ? (o.nomeOficina || o.email || uid) : (uid || "oficina não vinculada");
+}
+function dataMillis(value) {
+  if (!value) return 0;
+  if (typeof value.toMillis === "function") return value.toMillis();
+  if (typeof value.toDate === "function") return value.toDate().getTime();
+  if (typeof value === "number") return value;
+  const t = Date.parse(value);
+  return Number.isNaN(t) ? 0 : t;
+}
+function fmtDataAcesso(value) {
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}/.test(value)) return dateBR(value.slice(0,10));
+  const t = dataMillis(value);
+  return t ? new Date(t).toLocaleDateString("pt-BR") : "—";
+}
+/* Grava em oficinas/{uid}.valorMensal a mensalidade calculada (merge).
+   Não cria documento de oficina que não esteja vinculada no painel. */
+async function sincronizarValorMensal(uid) {
+  if (!acessosOk) throw new Error("orçamentistas não carregados");
+  const o = offices.find(x => x.uid === uid);
+  if (!o) return null;
+  const valor = mensalidadeCalculada(uid);
+  await setDoc(doc(db,"oficinas",uid),{valorMensal:valor,atualizadoEm:serverTimestamp()},{merge:true});
+  o.valorMensal = valor;
+  return valor;
+}
+async function sincronizarTodasMensalidades() {
+  const falhas = [];
+  for (const o of offices) {
+    try { await sincronizarValorMensal(o.uid); }
+    catch(err) { console.warn("Não foi possível recalcular a mensalidade de",o.uid,err); falhas.push(o.nomeOficina||o.email||o.uid); }
+  }
+  return falhas;
+}
 
 function subscriptionStatus(o) {
   if (o.vencimento && o.vencimento < todayISO()) return "vencido";
@@ -340,11 +407,38 @@ async function loadAll() {
     const cfg = await getDoc(doc(db,"administracao","configuracoes"));
     maxOffices = cfg.exists() ? Number(cfg.data().limiteOficinas||0) : 0;
     $("maxOffices").value = maxOffices || "";
+    try {
+      const precosSnap = await getDoc(doc(db,"administracao","precos"));
+      if (precosSnap.exists()) {
+        const d = precosSnap.data();
+        const base = Number(d.valorBase), adicional = Number(d.valorOrcamentista);
+        precos = {
+          valorBase: Number.isFinite(base) && base >= 0 ? base : 49.90,
+          valorOrcamentista: Number.isFinite(adicional) && adicional >= 0 ? adicional : 20
+        };
+      }
+      $("pricesInfo").textContent = "";
+    } catch(err) {
+      console.warn("Não foi possível carregar os preços:",err);
+      $("pricesInfo").textContent = "Não foi possível carregar os preços salvos ("+err.message+"). Mostrando os valores padrão; confira antes de salvar.";
+    }
+    $("priceBase").value = precos.valorBase.toFixed(2);
+    $("priceOrc").value = precos.valorOrcamentista.toFixed(2);
+    try {
+      const acessosSnap = await getDocs(collection(db,"acessos"));
+      acessos = acessosSnap.docs.map(d=>({uid:d.id,...d.data()}));
+      acessosOk = true; acessosErro = "";
+    } catch(err) {
+      console.warn("Não foi possível carregar os acessos:",err);
+      acessos = []; acessosOk = false; acessosErro = err.message;
+    }
     render();
+    renderOrcamentistas();
     await loadNotifs();
-    await loadRespostas();
+    await loadChatRespostas();
   } catch(err) {
     $("rows").innerHTML=`<tr><td colspan="7" class="empty">Erro ao carregar: ${esc(err.message)}. Verifique as regras do Firestore e a conexão.</td></tr>`;
+    $("orcList").innerHTML=`<div class="empty">Erro ao carregar: ${esc(err.message)}.</div>`;
   }
 }
 function render() {
@@ -371,10 +465,14 @@ function render() {
   if(!list.length){$("rows").innerHTML='<tr><td colspan="7" class="empty">Nenhuma oficina encontrada. Use “Vincular oficina” para cadastrar uma assinatura.</td></tr>';return;}
   $("rows").innerHTML=list.map(o=>{
     const s=subscriptionStatus(o),active=o.ativo!==false;
+    const cOrc=contagemOrcamentistas(o.uid),calc=mensalidadeCalculada(o.uid);
+    const divergente=acessosOk&&Math.abs(Number(o.valorMensal||0)-calc)>0.005;
+    const mensalidadeSub=!acessosOk?"Orçamentistas não carregados; mostrando o valor gravado"
+      :`${money(precos.valorBase)} base${cOrc.ativos?` + ${cOrc.ativos} × ${money(precos.valorOrcamentista)} orçamentista(s) ativo(s)`:" · nenhum orçamentista ativo"}${cOrc.aguardando?` · ${cOrc.aguardando} aguardando ativação (sem cobrança)`:""}${divergente?` · gravado: ${money(o.valorMensal)} (sincroniza ao salvar preços ou ativar/desativar)`:""}`;
     return `<tr>
       <td><b>${esc(o.nomeOficina||"Oficina sem nome")}</b><div class="sub">${esc(o.email||"Sem e-mail")}</div><div class="sub">UID: ${esc(o.uid)}</div></td>
       <td>${esc(o.plano||"Mensal")}<div class="sub">Até ${esc(o.limiteUsuarios||1)} usuário(s)</div></td>
-      <td><b>${money(o.valorMensal)}</b></td>
+      <td><b>${money(acessosOk?calc:o.valorMensal)}</b><div class="sub">${mensalidadeSub}</div></td>
       <td>${dateBR(o.vencimento)}</td>
       <td>${statusHtml(s)}</td>
       <td>${active?'<span class="status green">Liberado</span>':'<span class="status red">Bloqueado</span>'}</td>
@@ -387,6 +485,97 @@ function render() {
     </tr>`;
   }).join("");
 }
+function renderOrcamentistas() {
+  const box=$("orcList"),badge=$("orcBadge");
+  if (!acessosOk) {
+    badge.classList.add("hidden");
+    box.innerHTML=`<div class="notice warn">Não foi possível carregar os orçamentistas${acessosErro?` (${esc(acessosErro)})`:""}. Confira se as regras do Firestore publicadas incluem a coleção <code>acessos</code> (arquivo <code>regras-firestore-completas.txt</code>). Enquanto isso, as mensalidades acima mostram o valor gravado.</div>`;
+    return;
+  }
+  const ordem={aguardando_ativacao:0,ativo:1,desativado:2};
+  const lista=acessos.filter(a=>!a.perfil||a.perfil==="orcamentista").slice()
+    .sort((a,b)=>((ordem[a.status]??3)-(ordem[b.status]??3))
+      || (dataMillis(a.criadoEm)-dataMillis(b.criadoEm))
+      || String(a.nome||a.email||"").localeCompare(String(b.nome||b.email||""),"pt-BR"));
+  const pendentes=lista.filter(a=>a.status==="aguardando_ativacao").length;
+  badge.textContent=pendentes?`${pendentes} aguardando ativação`:"";
+  badge.classList.toggle("hidden",!pendentes);
+  if (!lista.length) {
+    box.innerHTML='<div class="empty">Nenhum orçamentista ainda. Quando o dono convidar um funcionário no SIO e ele criar a conta, o pedido aparece aqui para você ativar.</div>';
+    return;
+  }
+  box.innerHTML=lista.map(a=>{
+    const pendente=a.status==="aguardando_ativacao",ativo=a.status==="ativo";
+    const pill=pendente?'<span class="status orange">Aguardando ativação</span>'
+      :ativo?'<span class="status green">Ativo</span>'
+      :a.status==="desativado"?'<span class="status gray">Desativado</span>'
+      :`<span class="status gray">${esc(a.status||"Sem status")}</span>`;
+    const botoes=pendente
+      ?`<button class="success" data-oaction="ativar" data-uid="${esc(a.uid)}">Ativar</button><button class="danger" data-oaction="desativar" data-uid="${esc(a.uid)}">Recusar</button>`
+      :ativo?`<button class="danger" data-oaction="desativar" data-uid="${esc(a.uid)}">Desativar</button>`
+      :`<button class="success" data-oaction="ativar" data-uid="${esc(a.uid)}">Reativar</button>`;
+    return `<div class="orc-row${pendente?" pendente":""}">
+      <div style="min-width:0;flex:1"><b>${esc(a.nome||"Sem nome")}</b> ${pill}
+      <div class="sub">${esc(a.email||"Sem e-mail")} · Oficina: ${esc(nomeOficinaPorUid(a.oficinaUid))}</div>
+      <div class="sub">${pendente?"Pedido em":"Desde"} ${fmtDataAcesso(a.criadoEm)}${ativo?` · soma ${money(precos.valorOrcamentista)}/mês à mensalidade da oficina`:" · sem cobrança enquanto não estiver ativo"}</div></div>
+      <div class="actions">${botoes}</div>
+    </div>`;
+  }).join("");
+}
+async function alterarStatusOrcamentista(a,novoStatus) {
+  const nome=a.nome||a.email||a.uid,oficina=nomeOficinaPorUid(a.oficinaUid);
+  const ativosAtual=contagemOrcamentistas(a.oficinaUid).ativos;
+  const ativosDepois=Math.max(0,ativosAtual+(novoStatus==="ativo"&&a.status!=="ativo"?1:novoStatus!=="ativo"&&a.status==="ativo"?-1:0));
+  const novaMensalidade=round2(precos.valorBase+precos.valorOrcamentista*ativosDepois);
+  const acao=novoStatus==="ativo"?(a.status==="desativado"?"Reativar":"Ativar"):(a.status==="aguardando_ativacao"?"Recusar":"Desativar");
+  if (!confirm(`${acao} o orçamentista ${nome} (${a.email||"sem e-mail"}) da oficina ${oficina}?\n\nMensalidade da oficina depois: ${money(novaMensalidade)} (${money(precos.valorBase)} base + ${ativosDepois} × ${money(precos.valorOrcamentista)}).`)) return;
+  try {
+    await setDoc(doc(db,"acessos",a.uid),{status:novoStatus,atualizadoEm:serverTimestamp()},{merge:true});
+  } catch(err) { alert("Não foi possível alterar o acesso: "+err.message); return; }
+  a.status=novoStatus;
+  let aviso="";
+  try {
+    const sincronizado=await sincronizarValorMensal(a.oficinaUid);
+    if (sincronizado===null) aviso="\n\nAtenção: a oficina deste orçamentista não está vinculada no painel, então nenhuma mensalidade foi gravada.";
+  } catch(err) {
+    aviso="\n\nAtenção: o status foi alterado, mas a mensalidade gravada da oficina não foi sincronizada ("+err.message+"). Salve os preços para recalcular.";
+  }
+  render(); renderOrcamentistas();
+  alert((novoStatus==="ativo"?"Orçamentista ativado.":"Orçamentista desativado.")+aviso);
+}
+$("orcList").addEventListener("click",async e=>{
+  const b=e.target.closest("button[data-oaction]"); if(!b) return;
+  const a=acessos.find(x=>x.uid===b.dataset.uid); if(!a) return;
+  b.disabled=true;
+  try { await alterarStatusOrcamentista(a,b.dataset.oaction==="ativar"?"ativo":"desativado"); }
+  finally { b.disabled=false; }
+});
+$("savePricesBtn").addEventListener("click",async()=>{
+  const valorBase=Number($("priceBase").value),valorOrcamentista=Number($("priceOrc").value);
+  if (!Number.isFinite(valorBase)||!Number.isFinite(valorOrcamentista)||valorBase<0||valorOrcamentista<0) {
+    alert("Informe valores válidos (zero ou mais) para o valor base e o adicional por orçamentista."); return;
+  }
+  const novos={valorBase:round2(valorBase),valorOrcamentista:round2(valorOrcamentista)};
+  if (!confirm(`Salvar os preços?\n\nValor base: ${money(precos.valorBase)} → ${money(novos.valorBase)}\nAdicional por orçamentista ativo: ${money(precos.valorOrcamentista)} → ${money(novos.valorOrcamentista)}\n\nA mensalidade gravada de todas as ${offices.length} oficina(s) será recalculada (base + adicional × orçamentistas ativos), substituindo valores antigos. Pagamentos já registrados não mudam.`)) return;
+  $("savePricesBtn").disabled=true;
+  try {
+    await setDoc(doc(db,"administracao","precos"),{...novos,atualizadoEm:serverTimestamp()},{merge:true});
+    precos=novos;
+    $("priceBase").value=precos.valorBase.toFixed(2);
+    $("priceOrc").value=precos.valorOrcamentista.toFixed(2);
+    $("pricesInfo").textContent="";
+    let aviso="";
+    if (!acessosOk) {
+      aviso="\n\nAtenção: os orçamentistas não foram carregados, então as mensalidades gravadas NÃO foram recalculadas. Atualize o painel e salve os preços de novo.";
+    } else {
+      const falhas=await sincronizarTodasMensalidades();
+      if (falhas.length) aviso=`\n\nAtenção: ${falhas.length} oficina(s) não tiveram a mensalidade recalculada (${falhas.join(", ")}). Atualize o painel e salve os preços de novo.`;
+    }
+    render(); renderOrcamentistas();
+    alert("Preços salvos."+aviso);
+  } catch(err) { alert("Erro ao salvar os preços: "+err.message); }
+  finally { $("savePricesBtn").disabled=false; }
+});
 $("searchInput").addEventListener("input",render);
 $("filterSelect").addEventListener("change",render);
 $("rows").addEventListener("click",async e=>{
@@ -403,7 +592,15 @@ function openOffice(o=null) {
   $("modalTitle").textContent=o?"Editar assinatura":"Vincular oficina";
   $("fUid").value=o?.uid||""; $("fUid").disabled=!!o;
   $("fName").value=o?.nomeOficina||""; $("fEmail").value=o?.email||"";
-  $("fPlan").value=o?.plano||"Mensal"; $("fPrice").value=o?.valorMensal??49.90;
+  $("fPlan").value=o?.plano||"Mensal";
+  const cOrc=o?contagemOrcamentistas(o.uid):{ativos:0,aguardando:0};
+  const mensalidadeAtual=o?(acessosOk?mensalidadeCalculada(o.uid):Number(o.valorMensal||precos.valorBase)):precos.valorBase;
+  $("fPrice").value=mensalidadeAtual.toFixed(2);
+  $("fPriceInfo").textContent=o&&!acessosOk
+    ? "Orçamentistas não carregados; mostrando o valor gravado. Atualize o painel antes de salvar."
+    : o
+      ? `${money(precos.valorBase)} base + ${cOrc.ativos} orçamentista(s) ativo(s) × ${money(precos.valorOrcamentista)}${cOrc.aguardando?` · ${cOrc.aguardando} aguardando ativação (sem cobrança)`:""}. Para mudar, ajuste a seção Preços ou ative/desative orçamentistas.`
+      : `${money(precos.valorBase)} base (1 administrador). Cada orçamentista ativo soma ${money(precos.valorOrcamentista)}. Para mudar, ajuste a seção Preços.`;
   $("fDue").value=o?.vencimento||todayISO(); $("fLimit").value=o?.limiteUsuarios||1;
   $("fNotes").value=o?.observacoes||"";
   $("unlinkBtn").style.display=o?"":"none";
@@ -439,7 +636,8 @@ $("officeForm").addEventListener("submit",async e=>{
   const desbloquear=!!existing && existing.ativo===false && existing.vencimento!==novoVenc && novoVenc>=todayISO();
   const data={
     email:$("fEmail").value.trim().toLowerCase(), nomeOficina:$("fName").value.trim(),
-    plano:$("fPlan").value, valorMensal:Number($("fPrice").value||0),
+    plano:$("fPlan").value,
+    valorMensal:acessosOk?mensalidadeCalculada(uid):(existing?Number(existing.valorMensal||precos.valorBase):precos.valorBase),
     vencimento:novoVenc, limiteUsuarios:Number($("fLimit").value||1),
     observacoes:$("fNotes").value.trim(),
     ativo:desbloquear?true:(existing?existing.ativo!==false:true),
@@ -741,8 +939,9 @@ $("saveLimitBtn").addEventListener("click",async()=>{
   catch(err){alert("Erro ao salvar limite: "+err.message);}
 });
 $("exportBtn").addEventListener("click",()=>{
-  const cols=["uid","nomeOficina","email","plano","valorMensal","vencimento","ativo","statusPagamento","limiteUsuarios","ultimoPagamento"];
-  const lines=[cols.join(";"),...offices.map(o=>cols.map(k=>`"${String(o[k]??"").replace(/"/g,'""')}"`).join(";"))];
+  const cols=["uid","nomeOficina","email","plano","valorMensal","mensalidadeCalculada","orcamentistasAtivos","orcamentistasAguardando","vencimento","ativo","statusPagamento","limiteUsuarios","ultimoPagamento"];
+  const linhas=offices.map(o=>{const c=contagemOrcamentistas(o.uid);return {...o,mensalidadeCalculada:acessosOk?mensalidadeCalculada(o.uid):o.valorMensal,orcamentistasAtivos:c.ativos,orcamentistasAguardando:c.aguardando};});
+  const lines=[cols.join(";"),...linhas.map(o=>cols.map(k=>`"${String(o[k]??"").replace(/"/g,'""')}"`).join(";"))];
   const blob=new Blob(["\ufeff"+lines.join("\r\n")],{type:"text/csv;charset=utf-8"});
   const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="assinaturas_sio.csv";a.click();URL.revokeObjectURL(a.href);
 });
@@ -805,462 +1004,99 @@ $("notifForm").addEventListener("submit",async e=>{
   } catch(err) { alert("Erro ao salvar a notificação: "+err.message); }
 });
 
-/* ===== Chat do SIO: respostas automáticas (coleção "respostasAutomaticas") ===== */
-let respostas = [];
-let currentRespId = null;
-const TIPOS_RESP = {pergunta:"Pergunta e resposta", boasvindas:"Boas-vindas", padrao:"Resposta padrão"};
-async function loadRespostas() {
+
+/* ===== Respostas automáticas do chat (coleção "chat_respostas") ===== */
+let chatRespostas = [];
+let currentChatId = null;
+async function loadChatRespostas() {
   try {
-    const snap = await getDocs(collection(db,"respostasAutomaticas"));
-    respostas = snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>{
-      const ta = a.tipo==="pergunta" ? 1 : 0, tb = b.tipo==="pergunta" ? 1 : 0;
-      return ta-tb || (Number(a.ordem)||0)-(Number(b.ordem)||0) || (a.criadoEm||0)-(b.criadoEm||0);
-    });
-    renderRespostas();
-    semearRespostasSeVazio();
+    const snap = await getDocs(collection(db,"chat_respostas"));
+    chatRespostas = snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.atualizadoEm||b.criadoEm||0)-(a.atualizadoEm||a.criadoEm||0));
+    renderChatRespostas();
   } catch(err) {
-    $("respList").innerHTML = `<div class="empty">Erro ao carregar respostas: ${esc(err.message)}. Confira se as regras do Firestore incluem a coleção <code>respostasAutomaticas</code> (botão “Regras de segurança”).</div>`;
+    $("chatList").innerHTML = `<div class="empty">Erro ao carregar as respostas do chat: ${esc(err.message)}. Confira se as regras do Firestore incluem a coleção <code>chat_respostas</code> (botão “Regras de segurança”).</div>`;
   }
 }
-function renderRespostas() {
-  if (!respostas.length) { $("respList").innerHTML = '<div class="empty">Nenhuma resposta cadastrada. Use “Adicionar resposta”.</div>'; return; }
-  $("respList").innerHTML = respostas.map(r=>{
-    const tipo = r.tipo || "pergunta";
-    const titulo = tipo==="pergunta" ? (r.pergunta||"Sem pergunta") : TIPOS_RESP[tipo];
-    const chaves = tipo==="pergunta" && r.palavrasChave ? `<div class="sub">Palavras-chave: ${esc(r.palavrasChave)}</div>` : "";
+function renderChatRespostas() {
+  if (!chatRespostas.length) { $("chatList").innerHTML = '<div class="empty">Nenhuma resposta cadastrada. Use “Adicionar resposta”.</div>'; return; }
+  $("chatList").innerHTML = chatRespostas.map(r=>{
+    const ativa = r.ativo !== false;
+    const palavras = Array.isArray(r.palavrasChave) ? r.palavrasChave.join(", ") : (r.palavrasChave || "");
     return `<div style="display:flex;gap:12px;align-items:flex-start;justify-content:space-between;padding:12px 0;border-bottom:1px solid #edf0f4">
-      <div style="min-width:0;flex:1"><b>${esc(titulo)}</b> <span class="status gray">${esc(TIPOS_RESP[tipo]||tipo)}</span>${chaves}<div style="margin-top:6px;white-space:pre-wrap;word-break:break-word">${esc(r.resposta||"")}</div></div>
-      <div class="actions"><button class="soft" data-raction="edit" data-id="${esc(r.id)}">Editar</button><button class="danger" data-raction="delete" data-id="${esc(r.id)}">Excluir</button></div>
+      <div style="min-width:0;flex:1"><b>${esc(r.titulo||"Resposta do chat")}</b> <span class="sub">${ativa ? "Ativa" : "Desativada"}</span><div class="sub">Palavras-chave: ${esc(palavras)}</div><div style="margin-top:6px;white-space:pre-wrap;word-break:break-word">${esc(r.resposta||"")}</div></div>
+      <div class="actions"><button class="soft" data-caction="edit" data-id="${esc(r.id)}">Editar</button><button class="soft" data-caction="toggle" data-id="${esc(r.id)}">${ativa ? "Desativar" : "Ativar"}</button><button class="danger" data-caction="delete" data-id="${esc(r.id)}">Excluir</button></div>
     </div>`;
   }).join("");
 }
-function toggleRespCampos() {
-  const ehPergunta = $("respTipo").value==="pergunta";
-  $("respPerguntaBox").classList.toggle("hidden",!ehPergunta);
-  $("respOrdemBox").classList.toggle("hidden",!ehPergunta);
+function openChatResposta(r=null) {
+  currentChatId = r ? r.id : null;
+  $("chatModalTitle").textContent = r ? "Editar resposta do chat" : "Adicionar resposta do chat";
+  $("cTitulo").value = r?.titulo || "";
+  $("cPalavras").value = Array.isArray(r?.palavrasChave) ? r.palavrasChave.join(", ") : (r?.palavrasChave || "");
+  $("cResposta").value = r?.resposta || "";
+  $("cAtivo").checked = r ? r.ativo !== false : true;
+  $("chatModal").classList.add("open");
 }
-function openResp(r=null) {
-  currentRespId = r ? r.id : null;
-  $("respModalTitle").textContent = r ? "Editar resposta" : "Adicionar resposta";
-  $("respTipo").value = r?.tipo || "pergunta";
-  $("respPergunta").value = r?.pergunta || "";
-  $("respPalavras").value = r?.palavrasChave || "";
-  $("respResposta").value = r?.resposta || "";
-  $("respOrdem").value = r?.ordem ?? "";
-  toggleRespCampos();
-  $("respModal").classList.add("open");
-}
-function closeResp() { $("respModal").classList.remove("open"); }
-$("respTipo").addEventListener("change",toggleRespCampos);
-$("addRespBtn").addEventListener("click",()=>openResp());
-$("closeResp").addEventListener("click",closeResp);
-$("cancelResp").addEventListener("click",closeResp);
-$("respList").addEventListener("click",async e=>{
-  const b = e.target.closest("button[data-raction]"); if(!b) return;
-  const r = respostas.find(x=>x.id===b.dataset.id); if(!r) return;
-  if (b.dataset.raction==="edit") openResp(r);
-  if (b.dataset.raction==="delete") {
-    if (!confirm("Excluir esta resposta? Ela deixará de aparecer no chat de todas as oficinas.")) return;
-    try { await deleteDoc(doc(db,"respostasAutomaticas",r.id)); await loadRespostas(); }
-    catch(err) { alert("Não foi possível excluir: "+err.message); }
-  }
+function closeChatResposta() { $("chatModal").classList.remove("open"); }
+$("addChatBtn").addEventListener("click",()=>openChatResposta());
+$("closeChat").addEventListener("click",closeChatResposta);
+$("cancelChat").addEventListener("click",closeChatResposta);
+$("chatList").addEventListener("click",async e=>{
+  const b = e.target.closest("button[data-caction]"); if(!b) return;
+  const r = chatRespostas.find(x=>x.id===b.dataset.id); if(!r) return;
+  try {
+    if (b.dataset.caction==="edit") openChatResposta(r);
+    if (b.dataset.caction==="toggle") {
+      await setDoc(doc(db,"chat_respostas",r.id),{ativo:r.ativo===false,atualizadoEm:Date.now()},{merge:true});
+      await loadChatRespostas();
+    }
+    if (b.dataset.caction==="delete") {
+      if (!confirm("Excluir esta resposta do chat? Ela deixará de aparecer para todas as oficinas.")) return;
+      await deleteDoc(doc(db,"chat_respostas",r.id));
+      await loadChatRespostas();
+    }
+  } catch(err) { alert("Não foi possível concluir: "+err.message); }
 });
-$("respForm").addEventListener("submit",async e=>{
+$("chatForm").addEventListener("submit",async e=>{
   e.preventDefault();
-  const tipo = $("respTipo").value;
-  const resposta = $("respResposta").value.trim();
-  const pergunta = $("respPergunta").value.trim();
-  if (!resposta) return;
-  if (tipo==="pergunta" && !pergunta) { alert("Informe a pergunta."); return; }
+  const titulo = $("cTitulo").value.trim();
+  const palavrasChave = $("cPalavras").value.trim();
+  const resposta = $("cResposta").value.trim();
+  const ativo = $("cAtivo").checked;
+  if (!palavrasChave || !resposta) return;
   try {
     const agora = Date.now();
-    const dados = {tipo, resposta, pergunta: tipo==="pergunta" ? pergunta : "", palavrasChave: tipo==="pergunta" ? $("respPalavras").value.trim() : "", ordem: tipo==="pergunta" ? (Number($("respOrdem").value)||0) : 0, atualizadoEm:agora};
-    if (tipo!=="pergunta") {
-      // Só existe uma mensagem de boas-vindas e uma resposta padrão.
-      const outras = respostas.filter(x=>x.tipo===tipo && x.id!==currentRespId);
-      if (outras.length) {
-        if (!confirm("Já existe uma resposta do tipo “"+TIPOS_RESP[tipo]+"”. Deseja substituí-la?")) return;
-        for (const o of outras) await deleteDoc(doc(db,"respostasAutomaticas",o.id));
-      }
-    }
-    if (currentRespId) {
-      await setDoc(doc(db,"respostasAutomaticas",currentRespId),dados,{merge:true});
+    if (currentChatId) {
+      await setDoc(doc(db,"chat_respostas",currentChatId),{titulo,palavrasChave,resposta,ativo,atualizadoEm:agora},{merge:true});
     } else {
-      await addDoc(collection(db,"respostasAutomaticas"),{...dados,criadoEm:agora,publicadoPor:auth.currentUser.email||""});
+      await addDoc(collection(db,"chat_respostas"),{titulo,palavrasChave,resposta,ativo,criadoEm:agora,atualizadoEm:agora,publicadoPor:auth.currentUser.email||""});
     }
-    closeResp(); await loadRespostas();
-  } catch(err) { alert("Erro ao salvar a resposta: "+err.message); }
+    closeChatResposta(); await loadChatRespostas();
+  } catch(err) { alert("Erro ao salvar a resposta do chat: "+err.message); }
 });
 
-/* Respostas prontas do chat: 1 boas-vindas, 1 resposta padrão e 36 perguntas. Depois de importadas, podem ser editadas e excluídas normalmente. */
-const RESPOSTAS_PRONTAS = [
- {
-  "tipo": "boasvindas",
-  "pergunta": "",
-  "palavras": "",
-  "resposta": "Olá! Sou o assistente do SIO. Toque em uma das dúvidas abaixo ou escreva a sua pergunta que eu respondo."
- },
- {
-  "tipo": "padrao",
-  "pergunta": "",
-  "palavras": "",
-  "resposta": "Não encontrei uma resposta automática para essa dúvida. Toque em uma das perguntas sugeridas ou tente escrever com outras palavras. Se não resolver, entre em contato com o suporte do SIO."
- },
- {
-  "tipo": "pergunta",
-  "pergunta": "Como criar um orçamento?",
-  "palavras": "criar orçamento, novo orçamento, fazer orçamento, começar, iniciar, novo registro",
-  "resposta": "Na tela principal, preencha cliente, telefone, veículo, placa e ano. Depois adicione os itens em Peça / Serviço, marcando Troca, Reparo ou Pintura e informando os valores. O orçamento é salvo automaticamente quando os dados obrigatórios estão preenchidos. Para começar outro, toque em Novo."
- },
- {
-  "tipo": "pergunta",
-  "pergunta": "Por que não consigo salvar o orçamento?",
-  "palavras": "não salva, não consigo salvar, erro ao salvar, preencha, atenção para salvar, campos obrigatórios",
-  "resposta": "Para salvar é preciso ter: nome do cliente, telefone com DDD, modelo do veículo, placa com 7 caracteres, ano com 4 dígitos e pelo menos um item com valor de mão de obra (na troca, o valor da peça é opcional). O aviso na tela mostra exatamente o que está faltando."
- },
- {
-  "tipo": "pergunta",
-  "pergunta": "Apareceu \"salvo apenas neste aparelho\". O que fazer?",
-  "palavras": "salvo apenas neste aparelho, nuvem, sem internet, sincronizar, internet, offline",
-  "resposta": "Significa que o registro ficou salvo no aparelho, mas não foi enviado para a nuvem. Verifique a conexão com a internet e toque em Salvar novamente. Quando o envio funciona, aparece a mensagem de salvo no dispositivo e na nuvem."
- },
- {
-  "tipo": "pergunta",
-  "pergunta": "Como transformar o orçamento em Ordem de Serviço?",
-  "palavras": "ordem de serviço, os, converter, transformar, aprovar orçamento, serviço concluído, virar os",
-  "resposta": "No campo do tipo de documento, no topo do formulário, troque ORÇAMENTO por ORDEM DE SERVIÇO. O status passa para Serviço Concluído e o sistema registra a data em que virou OS, que é a data usada no Faturamento."
- },
- {
-  "tipo": "pergunta",
-  "pergunta": "Como imprimir?",
-  "palavras": "imprimir, impressão, imprimindo, impressora, papel",
-  "resposta": "Preencha o registro e toque no botão Imprimir, na parte de baixo da tela principal. Escolha a impressora ou salve como PDF."
- },
- {
-  "tipo": "pergunta",
-  "pergunta": "Como enviar o orçamento pelo WhatsApp?",
-  "palavras": "whatsapp, zap, enviar pdf, mandar para o cliente, compartilhar, enviar orçamento",
-  "resposta": "Toque no botão WhatsApp, na parte de baixo da tela principal. O sistema gera o PDF do registro para você enviar ao cliente."
- },
- {
-  "tipo": "pergunta",
-  "pergunta": "O que é o botão Gerar OS?",
-  "palavras": "gerar os, os sem valores, ordem de serviço sem valores, produção, funcionário, mecânico",
-  "resposta": "O botão Gerar OS cria a Ordem de Serviço para a produção, sem valores e sem logotipo, e abre a impressão. É a via para entregar à equipe que executa o serviço."
- },
- {
-  "tipo": "pergunta",
-  "pergunta": "Como achar um orçamento antigo?",
-  "palavras": "histórico, buscar, procurar, achar orçamento, consultar, placa, registro antigo",
-  "resposta": "Toque em Histórico. No campo de busca digite a placa, o cliente, o veículo ou o número. Toque no registro para abrir e continuar editando."
- },
- {
-  "tipo": "pergunta",
-  "pergunta": "Como excluir um orçamento?",
-  "palavras": "excluir orçamento, apagar orçamento, deletar, remover registro, lixeira",
-  "resposta": "Abra o Histórico e toque no ícone da lixeira do registro. O sistema pede confirmação antes de excluir."
- },
- {
-  "tipo": "pergunta",
-  "pergunta": "Apareceu \"já existe um registro com o Nº\". O que fazer?",
-  "palavras": "número repetido, nº repetido, número já existe, mesmo número, nº reg, numeração",
-  "resposta": "Cada registro precisa ter um número diferente. O sistema manteve o número anterior; informe outro número no campo Nº Reg. Se o número foi usado em outro aparelho, o sistema renumera o registro automaticamente e avisa."
- },
- {
-  "tipo": "pergunta",
-  "pergunta": "Como adicionar mais peças ou serviços?",
-  "palavras": "adicionar item, adicionar peça, mais itens, nova linha, incluir serviço, item",
-  "resposta": "Em Peça / Serviço, toque em + Adicionar Peça / Item. Descreva o item, marque Troca, Reparo e/ou Pintura e informe os valores. A lixeira da linha remove o item."
- },
- {
-  "tipo": "pergunta",
-  "pergunta": "Como preencher o item falando?",
-  "palavras": "voz, falar, microfone, ditar, preencher por voz, comando de voz",
-  "resposta": "Toque em Preencher Item por Voz e fale o item. Se o navegador pedir, libere a permissão do microfone. Se não ouvir nada, toque no botão e fale novamente."
- },
- {
-  "tipo": "pergunta",
-  "pergunta": "Como usar o Checklist de avarias?",
-  "palavras": "checklist, avarias, vistoria, fotos do veículo, entrada do veículo, estado do carro",
-  "resposta": "Toque em Checklist na barra superior. O orçamento precisa estar salvo antes. No checklist você registra o estado do veículo, marca as avarias, adiciona fotos e pode gerar o PDF."
- },
- {
-  "tipo": "pergunta",
-  "pergunta": "Como ver o faturamento?",
-  "palavras": "faturamento, relatório, quanto faturei, total do mês, receita, período",
-  "resposta": "Toque em Faturamento na barra superior, escolha a Data Inicial e a Data Final e toque em Filtrar Período. Para o relatório em PDF, toque em Gerar PDF Faturamento. Entram as Ordens de Serviço (serviço concluído) do período, pela data em que viraram OS."
- },
- {
-  "tipo": "pergunta",
-  "pergunta": "Por que o faturamento está vazio?",
-  "palavras": "faturamento zerado, faturamento vazio, nenhuma ordem de serviço, não aparece no faturamento, sumiu",
-  "resposta": "O Faturamento só soma Ordens de Serviço. Confirme se o registro foi trocado de ORÇAMENTO para ORDEM DE SERVIÇO e se a data de conclusão está dentro do período filtrado."
- },
- {
-  "tipo": "pergunta",
-  "pergunta": "Como colocar senha no Faturamento?",
-  "palavras": "senha faturamento, proteger faturamento, definir senha, alterar senha, remover senha, senha do faturamento",
-  "resposta": "Vá em Config, no cartão Senha do Faturamento, e toque em Definir senha. Depois, no mesmo lugar, você pode Alterar ou Remover a senha."
- },
- {
-  "tipo": "pergunta",
-  "pergunta": "Esqueci a senha do Faturamento",
-  "palavras": "esqueci senha faturamento, perdi a senha do faturamento, redefinir senha faturamento, recuperar senha faturamento",
-  "resposta": "Entre em contato com o suporte do SIO, que redefine a senha do Faturamento pelo painel. Depois você define uma nova em Config."
- },
- {
-  "tipo": "pergunta",
-  "pergunta": "Como colocar o logotipo da oficina?",
-  "palavras": "logo, logotipo, logomarca, imagem da oficina, trocar logo, excluir logo",
-  "resposta": "Vá em Config, no cartão Logotipo, escolha a imagem e toque em Salvar Configurações. Para tirar, use o botão Excluir logotipo."
- },
- {
-  "tipo": "pergunta",
-  "pergunta": "Como alterar os dados da oficina?",
-  "palavras": "dados da oficina, nome da oficina, endereço, cnpj, telefone da oficina, cep, slogan, configurar oficina",
-  "resposta": "Vá em Config, preencha nome, slogan, endereço, CEP, CNPJ e telefone e toque em Salvar Configurações. Esses dados são usados nos documentos da oficina."
- },
- {
-  "tipo": "pergunta",
-  "pergunta": "Para que serve o perfil da oficina?",
-  "palavras": "perfil da oficina, funilaria, mecânica, hora técnica, seguradora, tipo de oficina",
-  "resposta": "Em Config, no cartão Perfil da oficina, você escolhe entre Funilaria e Pintura, Mecânica ou Funilaria e Pintura Hora Técnica, conforme o tipo de serviço da sua oficina. Depois de trocar, toque em Salvar Configurações."
- },
- {
-  "tipo": "pergunta",
-  "pergunta": "Como configurar a mão de obra?",
-  "palavras": "mão de obra, valor da hora, hora trabalhada, valor por hora, hora técnica",
-  "resposta": "Vá em Config e toque em Mão de obra. Informe o valor por hora trabalhada (R$) e salve. Esse valor é usado para calcular a mão de obra a partir das horas."
- },
- {
-  "tipo": "pergunta",
-  "pergunta": "Como cadastrar clientes?",
-  "palavras": "cadastro de clientes, cadastrar cliente, novo cliente, editar cliente, excluir cliente, cpf",
-  "resposta": "Vá em Config e toque em Cadastro de Clientes. Informe nome, telefone (11 números, com DDD) e CPF. Você pode editar ou excluir clientes cadastrados e buscar por nome, telefone ou CPF."
- },
- {
-  "tipo": "pergunta",
-  "pergunta": "Como exportar a lista de clientes?",
-  "palavras": "exportar clientes, planilha de clientes, csv, baixar clientes, excel",
-  "resposta": "Em Config > Cadastro de Clientes, toque em Exportar clientes (CSV). O arquivo abre em planilhas como o Excel."
- },
- {
-  "tipo": "pergunta",
-  "pergunta": "Como cadastrar autopeças?",
-  "palavras": "autopeças, autopeça, fornecedor, cadastrar autopeça, loja de peças",
-  "resposta": "Vá em Config e toque em Autopeças (cotação). Informe o nome da autopeça e o WhatsApp com DDD, por exemplo (22) 99999-9999."
- },
- {
-  "tipo": "pergunta",
-  "pergunta": "Como cotar peças pelo WhatsApp?",
-  "palavras": "cotar peças, cotação, orçar peças, pedir preço de peça, cotar whatsapp",
-  "resposta": "Primeiro cadastre as autopeças em Config. No orçamento, marque Troca em pelo menos um item, com a descrição da peça, e toque em Cotar peças no WhatsApp. Você pode editar a mensagem antes de enviar para a autopeça."
- },
- {
-  "tipo": "pergunta",
-  "pergunta": "Como agendar a entrada de um veículo?",
-  "palavras": "agendar, agendamento, marcar data, data de entrada, previsão de saída, agendar veículo, agenda",
-  "resposta": "No orçamento, toque no botão azul Agendar, que fica entre os dados do veículo e Peça / Serviço. Toque no calendário primeiro no dia de entrada e depois no dia da previsão de saída e confirme. Cliente, veículo e número do orçamento vão junto para a agenda."
- },
- {
-  "tipo": "pergunta",
-  "pergunta": "Onde vejo os veículos agendados?",
-  "palavras": "agenda de veículos, ver agenda, veículos agendados, calendário, quem vem hoje, quais carros",
-  "resposta": "Vá em Config e toque em Agenda de veículos. Os dias com entrada aparecem marcados em azul e os dias com o veículo na oficina em tom claro. Toque em um dia marcado para ver os veículos daquele dia."
- },
- {
-  "tipo": "pergunta",
-  "pergunta": "O que é agendamento livre?",
-  "palavras": "agendamento livre, sem orçamento, cliente vai deixar o carro, agendar sem orçamento, orçar na hora",
-  "resposta": "É para o cliente que ainda não tem orçamento, mas vai levar o carro para orçar na hora. Em Config > Agenda de veículos, toque em + Agendamento livre, informe cliente, telefone, placa e veículo e marque as datas de entrada e saída."
- },
- {
-  "tipo": "pergunta",
-  "pergunta": "O cliente desmarcou. Como apagar ou reagendar?",
-  "palavras": "desmarcar, cancelar agendamento, reagendar, apagar agendamento, mudar data, remarcar, cliente desmarcou",
-  "resposta": "Abra Config > Agenda de veículos e toque no dia do agendamento. No cartão do veículo, toque em Reagendar para escolher novas datas ou em Apagar para remover. Em um orçamento já agendado, o botão Agendar também abre o reagendamento."
- },
- {
-  "tipo": "pergunta",
-  "pergunta": "Para que servem as notificações?",
-  "palavras": "notificações, notificação, aviso, atualização, novidade, ícone i, bolinha vermelha",
-  "resposta": "O ícone \"i\" no canto superior direito aparece quando há avisos do SIO, como novidades e atualizações. A bolinha vermelha mostra quantos ainda não foram lidos. Toque no título para abrir a mensagem."
- },
- {
-  "tipo": "pergunta",
-  "pergunta": "Esqueci minha senha de acesso",
-  "palavras": "esqueci minha senha, redefinir senha, recuperar senha, trocar senha de login, não consigo entrar, login",
-  "resposta": "Na tela de login, digite seu e-mail e toque em Esqueci minha senha. Enviamos um link para redefinir. Confira a caixa de entrada e também a pasta de spam."
- },
- {
-  "tipo": "pergunta",
-  "pergunta": "Apareceu \"acesso suspenso\"",
-  "palavras": "acesso suspenso, bloqueado, assinatura vencida, pagamento, mensalidade, vencimento, renovar",
-  "resposta": "O acesso é suspenso quando a assinatura vence ou há pendência de pagamento. Entre em contato com o suporte do SIO para regularizar. Depois de ativada, é só entrar novamente."
- },
- {
-  "tipo": "pergunta",
-  "pergunta": "Fui desconectado: \"conta acessada em outro aparelho\"",
-  "palavras": "desconectado, outro aparelho, limite de aparelhos, aparelhos, deslogou, caiu a conta, limite de usuários",
-  "resposta": "Cada assinatura tem um limite de aparelhos conectados ao mesmo tempo. Quando outro aparelho entra além do limite, o mais antigo é desconectado. Se precisar de mais aparelhos, fale com o suporte."
- },
- {
-  "tipo": "pergunta",
-  "pergunta": "Como sair da conta?",
-  "palavras": "sair, sair da conta, logout, deslogar, trocar de conta, encerrar sessão",
-  "resposta": "Vá em Config e toque em Sair da conta. Seus registros continuam salvos e voltam quando você entrar de novo."
- },
- {
-  "tipo": "pergunta",
-  "pergunta": "Meus dados aparecem em outro aparelho?",
-  "palavras": "outro aparelho, outro celular, trocar de celular, meus dados, sincronização, recuperar orçamentos, celular novo",
-  "resposta": "Sim. Ao entrar com o mesmo e-mail e senha em outro aparelho, os orçamentos, clientes e configurações são baixados da nuvem. Para isso o registro precisa ter sido salvo com internet."
- },
- {
-  "tipo": "pergunta",
-  "pergunta": "Como falar com o suporte?",
-  "palavras": "suporte, atendente, falar com alguém, contato, humano, ajuda, problema, não resolveu",
-  "resposta": "Se não encontrou a resposta aqui, entre em contato com o suporte do SIO. Explique o que aconteceu e, se aparecer uma mensagem de erro na tela, informe o texto dela."
- }
-];
-async function importarRespostasProntas() {
-  await loadRespostas();
-  const jaPerguntas = new Set(respostas.filter(x=>(x.tipo||"pergunta")==="pergunta").map(x=>String(x.pergunta||"").trim().toLowerCase()));
-  const base = Date.now();
-  let criadas = 0, ordem = 0;
-  for (let i=0;i<RESPOSTAS_PRONTAS.length;i++) {
-    const r = RESPOSTAS_PRONTAS[i];
-    if (r.tipo!=="pergunta") {
-      if (respostas.some(x=>x.tipo===r.tipo)) continue;
-    } else {
-      ordem++;
-      if (jaPerguntas.has(r.pergunta.trim().toLowerCase())) continue;
-    }
-    await addDoc(collection(db,"respostasAutomaticas"),{
-      tipo:r.tipo, pergunta:r.pergunta, palavrasChave:r.palavras, resposta:r.resposta,
-      ordem: r.tipo==="pergunta" ? ordem : 0,
-      criadoEm: base+i, atualizadoEm: base+i, publicadoPor: auth.currentUser.email||""
-    });
-    criadas++;
-  }
-  await loadRespostas();
-  return criadas;
-}
-// Na primeira vez que o painel abre com a lista vazia, cadastra as respostas prontas sozinho.
-// Depois disso elas são suas: se você excluir todas, elas NÃO voltam (a marca fica em administracao/configuracoes).
-let seedRespChecado = false;
-async function semearRespostasSeVazio() {
-  if (seedRespChecado) return;
-  seedRespChecado = true;
-  try {
-    const ref = doc(db,"administracao","configuracoes");
-    const snap = await getDoc(ref);
-    if (snap.exists() && snap.data().respostasProntasImportadas) return;
-    if (respostas.length === 0) await importarRespostasProntas();
-    await setDoc(ref,{respostasProntasImportadas:true},{merge:true});
-  } catch(err) { console.warn("Não foi possível cadastrar as respostas prontas automaticamente:", err); }
-}
-$("importRespBtn").addEventListener("click",async ()=>{
-  if (!confirm("Importar as respostas prontas do chat? Cada uma poderá ser editada ou excluída depois. O que já estiver cadastrado com a mesma pergunta não será repetido.")) return;
-  const btn = $("importRespBtn"); btn.disabled = true;
-  try {
-    const criadas = await importarRespostasProntas();
-    alert(criadas ? criadas+" respostas importadas. Use Editar ou Excluir em cada uma para ajustar." : "Todas as respostas prontas já estavam cadastradas.");
-  } catch(err) { alert("Erro ao importar: "+err.message); }
-  finally { btn.disabled = false; }
-});
+const rules = `ATENÇÃO: as regras completas e atuais do Firestore estão no arquivo
+regras-firestore-completas.txt, publicado no Firebase (Firestore > Regras).
+Este painel não embute mais uma cópia das regras, para não ficar desatualizada
+nem divergir da versão publicada — em especial com as coleções do perfil
+orçamentista (convites, acessos e administracao/precos).
 
-const rules = `rules_version = '2';
+Resumo de conferência (não substitui o arquivo; confira nele):
+- o administrador (admin.sio@sio.com) administra oficinas, acessos e
+  administracao (inclusive os preços);
+- cada oficina lê os próprios dados da assinatura;
+- o orçamentista só acessa a oficina à qual está vinculado e com o
+  status ativo;
+- ninguém além do administrador altera preços, status de acesso ou
+  valorMensal.
 
-service cloud.firestore {
-  match /databases/{database}/documents {
-
-    function isSioAdmin() {
-      return request.auth != null
-        && request.auth.token.email == 'admin.sio@sio.com';
-    }
-
-    // Dados de cada oficina
-    match /oficinas/{uid} {
-
-      // Administrador pode consultar todas as oficinas.
-      // Cada oficina pode consultar somente seu próprio documento.
-      allow get: if isSioAdmin()
-        || (request.auth != null && request.auth.uid == uid);
-
-      allow list: if isSioAdmin();
-
-      // Somente o administrador altera o controle das assinaturas.
-      allow create, update, delete: if isSioAdmin();
-
-      // Orçamentos e checklists vinculados
-      match /orcamentos/{orcamentoId} {
-        allow read, write: if request.auth != null
-          && request.auth.uid == uid;
-      }
-
-      // Configurações, logo e imagens do checklist
-      // (o administrador também pode gravar, para redefinir a senha do Faturamento)
-      match /configuracoes/{configId} {
-        allow read, write: if (request.auth != null
-          && request.auth.uid == uid)
-          || isSioAdmin();
-      }
-
-      // Cadastro de clientes da oficina
-      match /clientes/{clienteId} {
-        allow read, write: if request.auth != null
-          && request.auth.uid == uid;
-      }
-
-      // Agenda de veículos da oficina
-      match /agendamentos/{agendamentoId} {
-        allow read, write: if request.auth != null
-          && request.auth.uid == uid;
-      }
-
-      // Aparelhos conectados (limite de usuários)
-      match /dispositivos/{dispositivoId} {
-        allow read, write: if request.auth != null
-          && request.auth.uid == uid;
-      }
-
-      // Números de orçamento já usados (impede repetição)
-      match /numeros/{numeroId} {
-        allow read, write: if request.auth != null
-          && request.auth.uid == uid;
-      }
-
-      // Histórico de pagamentos: somente administrador
-      match /pagamentos/{pagamentoId} {
-        allow read, write: if isSioAdmin();
-      }
-    }
-
-    // Notificações do SIO: qualquer oficina logada lê;
-    // só o administrador cria, edita e exclui.
-    match /notificacoes/{id} {
-      allow read: if request.auth != null;
-      allow create, update, delete: if isSioAdmin();
-    }
-
-    // Respostas automáticas do chat do SIO: qualquer oficina logada lê;
-    // só o administrador cria, edita e exclui.
-    match /respostasAutomaticas/{id} {
-      allow read: if request.auth != null;
-      allow create, update, delete: if isSioAdmin();
-    }
-
-    // Configurações administrativas do SIO
-    match /administracao/{documento} {
-      allow read, write: if isSioAdmin();
-    }
-  }
-}`;
+Antes de publicar qualquer alteração de regras, compare com o arquivo
+regras-firestore-completas.txt e preserve as permissões que o SIO já usa
+para orçamentos e configurações.`;
 $("rulesText").value=rules;
 $("rulesBtn").addEventListener("click",()=>$("rulesModal").classList.add("open"));
 $("closeRules").addEventListener("click",()=>$("rulesModal").classList.remove("open"));
-$("copyRules").addEventListener("click",async()=>{try{await navigator.clipboard.writeText(rules);alert("Regras copiadas.");}catch(e){$("rulesText").select();alert("Copie o texto selecionado.");}});
+$("copyRules").addEventListener("click",async()=>{try{await navigator.clipboard.writeText(rules);alert("Aviso copiado.");}catch(e){$("rulesText").select();alert("Copie o texto selecionado.");}});
 </script>
 </body>
 </html>
