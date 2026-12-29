@@ -293,6 +293,7 @@ const todayISO = () => {
   return new Date(d.getTime() - d.getTimezoneOffset()*60000).toISOString().slice(0,10);
 };
 const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const emailChave = email => String(email||"").trim().toLowerCase().replace(/[^a-z0-9]/g,"_");
 const money = value => Number(value || 0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
 const dateBR = value => value ? String(value).split("-").reverse().join("/") : "—";
 const isAdmin = user => !!user && ADMIN_EMAILS.map(x=>x.toLowerCase()).includes((user.email||"").toLowerCase());
@@ -510,10 +511,11 @@ function renderOrcamentistas() {
       :ativo?'<span class="status green">Ativo</span>'
       :a.status==="desativado"?'<span class="status gray">Desativado</span>'
       :`<span class="status gray">${esc(a.status||"Sem status")}</span>`;
-    const botoes=pendente
+    const botoes=(pendente
       ?`<button class="success" data-oaction="ativar" data-uid="${esc(a.uid)}">Ativar</button><button class="danger" data-oaction="desativar" data-uid="${esc(a.uid)}">Recusar</button>`
       :ativo?`<button class="danger" data-oaction="desativar" data-uid="${esc(a.uid)}">Desativar</button>`
-      :`<button class="success" data-oaction="ativar" data-uid="${esc(a.uid)}">Reativar</button>`;
+      :`<button class="success" data-oaction="ativar" data-uid="${esc(a.uid)}">Reativar</button>`)
+      +`<button class="danger" data-oaction="excluir" data-uid="${esc(a.uid)}">Excluir</button>`;
     return `<div class="orc-row${pendente?" pendente":""}">
       <div style="min-width:0;flex:1"><b>${esc(a.nome||"Sem nome")}</b> ${pill}
       <div class="sub">${esc(a.email||"Sem e-mail")} · Oficina: ${esc(nomeOficinaPorUid(a.oficinaUid))}</div>
@@ -543,11 +545,41 @@ async function alterarStatusOrcamentista(a,novoStatus) {
   render(); renderOrcamentistas();
   alert((novoStatus==="ativo"?"Orçamentista ativado.":"Orçamentista desativado.")+aviso);
 }
+async function excluirOrcamentista(a) {
+  const nome=a.nome||a.email||a.uid,oficina=nomeOficinaPorUid(a.oficinaUid);
+  const ativosDepois=Math.max(0,contagemOrcamentistas(a.oficinaUid).ativos-(a.status==="ativo"?1:0));
+  const novaMensalidade=round2(precos.valorBase+precos.valorOrcamentista*ativosDepois);
+  if (!confirm(`Excluir DEFINITIVAMENTE o orçamentista ${nome} (${a.email||"sem e-mail"}) da oficina ${oficina}?\n\nIsso apaga o acesso e o convite dele, é irreversível, ele não entra mais e o e-mail fica livre para um novo convite (desta ou de outra oficina). Os orçamentos, OS e demais dados da oficina feitos por ele NÃO são apagados — some só o registro de acesso.\n\nMensalidade da oficina depois: ${money(novaMensalidade)} (${money(precos.valorBase)} base + ${ativosDepois} × ${money(precos.valorOrcamentista)}).`)) return;
+  const chaveConvite=a.conviteId||(a.email?emailChave(a.email):"");
+  let conviteRestou=false;
+  if (chaveConvite) {
+    try {
+      const conviteSnap=await getDoc(doc(db,"convites",chaveConvite));
+      if (conviteSnap.exists()) await deleteDoc(doc(db,"convites",chaveConvite));
+    } catch(err) { conviteRestou=true; console.warn("Convite não excluído:",err); }
+  }
+  try {
+    await deleteDoc(doc(db,"acessos",a.uid));
+  } catch(err) { alert("Não foi possível excluir o acesso: "+err.message); return; }
+  acessos=acessos.filter(x=>x.uid!==a.uid);
+  let aviso=conviteRestou?"\n\nAtenção: o acesso foi excluído, mas o convite deste e-mail não pôde ser apagado.":"";
+  try {
+    const sincronizado=await sincronizarValorMensal(a.oficinaUid);
+    if (sincronizado===null) aviso+="\n\nA oficina deste orçamentista não está vinculada no painel, então nenhuma mensalidade foi gravada.";
+  } catch(err) {
+    aviso+="\n\nAtenção: o funcionário foi excluído, mas a mensalidade gravada da oficina não foi sincronizada ("+err.message+"). Salve os preços para recalcular.";
+  }
+  render(); renderOrcamentistas();
+  alert("Orçamentista excluído definitivamente."+aviso);
+}
 $("orcList").addEventListener("click",async e=>{
   const b=e.target.closest("button[data-oaction]"); if(!b) return;
   const a=acessos.find(x=>x.uid===b.dataset.uid); if(!a) return;
   b.disabled=true;
-  try { await alterarStatusOrcamentista(a,b.dataset.oaction==="ativar"?"ativo":"desativado"); }
+  try {
+    if (b.dataset.oaction==="excluir") await excluirOrcamentista(a);
+    else await alterarStatusOrcamentista(a,b.dataset.oaction==="ativar"?"ativo":"desativado");
+  }
   finally { b.disabled=false; }
 });
 $("savePricesBtn").addEventListener("click",async()=>{
@@ -1087,8 +1119,9 @@ Resumo de conferência (não substitui o arquivo; confira nele):
 - cada oficina lê os próprios dados da assinatura;
 - o orçamentista só acessa a oficina à qual está vinculado e com o
   status ativo;
-- ninguém além do administrador altera preços, status de acesso ou
-  valorMensal.
+- ninguém além do administrador altera preços ou valorMensal; o dono
+  pode desativar e excluir definitivamente o acesso/convite do
+  funcionário da oficina dele (o funcionário não se exclui).
 
 Antes de publicar qualquer alteração de regras, compare com o arquivo
 regras-firestore-completas.txt e preserve as permissões que o SIO já usa
