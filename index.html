@@ -123,14 +123,14 @@ label{display:block;font-size:13px;font-weight:700;margin:12px 0 5px}input,selec
   </section>
 
   <section class="panel" style="margin-top:16px">
-    <div class="toolbar"><div><b>Preços</b><div class="sub">Plano básico: 1 administrador. Cada orçamentista ativo soma o adicional à mensalidade da oficina.</div></div><div class="spacer"></div></div>
+    <div class="toolbar"><div><b>Preços</b><div class="sub">Plano básico: 1 administrador. Cada orçamentista ativo soma o adicional à mensalidade da oficina. <b>Reajuste só vale a partir da renovação de cada oficina</b> — o mês já em uso não muda.</div></div><div class="spacer"></div></div>
     <div style="display:flex;gap:10px;align-items:end;flex-wrap:wrap;max-width:640px">
-      <div style="flex:1;min-width:180px"><label for="priceBase">Valor base mensal (R$)</label><input id="priceBase" type="number" min="0" step="0.01" value="49.90"></div>
-      <div style="flex:1;min-width:180px"><label for="priceOrc">Adicional por orçamentista ativo (R$/mês)</label><input id="priceOrc" type="number" min="0" step="0.01" value="20.00"></div>
+      <div style="flex:1;min-width:180px"><label for="priceBase">Valor base mensal a partir da renovação (R$)</label><input id="priceBase" type="number" min="0" step="0.01" value="49.90"></div>
+      <div style="flex:1;min-width:180px"><label for="priceOrc">Adicional por orçamentista ativo a partir da renovação (R$/mês)</label><input id="priceOrc" type="number" min="0" step="0.01" value="20.00"></div>
       <button class="primary" id="savePricesBtn">Salvar preços</button>
     </div>
     <div class="sub" id="pricesInfo" style="margin-top:8px"></div>
-    <div class="footer">Ao salvar, a mensalidade de todas as oficinas é recalculada e gravada (base + adicional × orçamentistas ativos), substituindo valores antigos. Orçamentista aguardando ativação ou desativado não é cobrado. O reajuste vale para os próximos pagamentos; pagamentos já registrados não mudam.</div>
+    <div class="footer">Ao salvar, <b>nenhuma oficina muda de valor no mês já em uso</b>: cada uma continua pagando o valor atual até o vencimento dela, e o preço novo (base + adicional × orçamentistas ativos) passa a valer <b>a partir da renovação</b> — é o valor cobrado ao registrar o pagamento que renova a assinatura. Oficina nova, vinculada depois do reajuste, já entra no preço novo. Orçamentista aguardando ativação ou desativado não é cobrado. Pagamentos já registrados não mudam.</div>
   </section>
 
   <section class="panel" style="margin-top:16px">
@@ -203,7 +203,7 @@ label{display:block;font-size:13px;font-weight:700;margin:12px 0 5px}input,selec
   <div class="modal-head"><h2>Confirmar pagamento</h2><button class="muted-btn" id="closePayment">Fechar</button></div>
   <p id="paymentOffice" class="sub"></p>
   <form id="paymentForm">
-   <label for="pAmount">Valor recebido (R$)</label><input id="pAmount" type="number" min="0" step="0.01" required readonly style="background:#f1f5f9;color:#475569"><div class="sub">Mensalidade calculada (valor base + orçamentistas ativos). Para mudar, ajuste a seção Preços ou ative/desative orçamentistas.</div>
+   <label for="pAmount">Valor recebido (R$)</label><input id="pAmount" type="number" min="0" step="0.01" required readonly style="background:#f1f5f9;color:#475569"><div class="sub" id="pAmountInfo">Valor da renovação.</div>
    <label for="pDate">Data do pagamento</label><input id="pDate" type="date" required>
    <label for="pNextDue">Próximo vencimento</label><input id="pNextDue" type="date" required><div class="sub" id="pPlanInfo"></div>
    <label for="pMethod">Forma de pagamento</label><select id="pMethod"><option>PIX</option><option>Transferência</option><option>Dinheiro</option><option>Cartão</option><option>Boleto</option><option>Bitcoin</option><option>USDT</option><option>Outro</option></select>
@@ -313,6 +313,21 @@ function contagemOrcamentistas(uid) {
 function mensalidadeCalculada(uid) {
   return round2(precos.valorBase + precos.valorOrcamentista * contagemOrcamentistas(uid).ativos);
 }
+/* Reajuste só na renovação (regra do Igor, 28/12/2026): precos = preços
+   vigentes para oficinas novas e para a PRÓXIMA renovação de cada oficina.
+   O ciclo já em uso usa o retrato precosCiclo gravado na oficina; sem
+   retrato (oficina antiga), o ciclo atual é o dos preços vigentes. */
+function precosDoCiclo(o) {
+  const c=o&&o.precosCiclo;
+  const base=Number(c&&c.valorBase), adicional=Number(c&&c.valorOrcamentista);
+  return (Number.isFinite(base)&&base>=0&&Number.isFinite(adicional)&&adicional>=0)
+    ? {valorBase:base,valorOrcamentista:adicional} : precos;
+}
+function mensalidadeCicloAtual(o) {
+  const pc=precosDoCiclo(o);
+  return round2(pc.valorBase + pc.valorOrcamentista * contagemOrcamentistas(o.uid).ativos);
+}
+function mensalidadeProximaRenovacao(o) { return mensalidadeCalculada(o.uid); }
 /* mensalidade:fim */
 function nomeOficinaPorUid(uid) {
   const o = offices.find(x => x.uid === uid);
@@ -337,16 +352,27 @@ async function sincronizarValorMensal(uid) {
   if (!acessosOk) throw new Error("orçamentistas não carregados");
   const o = offices.find(x => x.uid === uid);
   if (!o) return null;
-  const valor = mensalidadeCalculada(uid);
-  await setDoc(doc(db,"oficinas",uid),{valorMensal:valor,atualizadoEm:serverTimestamp()},{merge:true});
+  const valor = mensalidadeCicloAtual(o);
+  await setDoc(doc(db,"oficinas",uid),{valorMensal:valor,precosCiclo:precosDoCiclo(o),atualizadoEm:serverTimestamp()},{merge:true});
+  o.precosCiclo = precosDoCiclo(o);
   o.valorMensal = valor;
   return valor;
 }
-async function sincronizarTodasMensalidades() {
+/* Antes de salvar preço novo: carimba nas oficinas sem retrato os preços
+   ANTIGOS como preços do ciclo em uso, sem mudar o valorMensal de ninguém
+   (só sincroniza divergência de contagem de orçamentistas, a preço antigo). */
+async function carimbarPrecosDoCiclo(precosAntigos) {
   const falhas = [];
   for (const o of offices) {
-    try { await sincronizarValorMensal(o.uid); }
-    catch(err) { console.warn("Não foi possível recalcular a mensalidade de",o.uid,err); falhas.push(o.nomeOficina||o.email||o.uid); }
+    if (o.precosCiclo) continue;
+    try {
+      const dados={precosCiclo:precosAntigos,atualizadoEm:serverTimestamp()};
+      if (acessosOk) dados.valorMensal=round2(precosAntigos.valorBase+precosAntigos.valorOrcamentista*contagemOrcamentistas(o.uid).ativos);
+      await setDoc(doc(db,"oficinas",o.uid),dados,{merge:true});
+      o.precosCiclo=precosAntigos;
+      if (acessosOk) o.valorMensal=dados.valorMensal;
+    }
+    catch(err) { console.warn("Não foi possível carimbar os preços do ciclo de",o.uid,err); falhas.push(o.nomeOficina||o.email||o.uid); }
   }
   return falhas;
 }
@@ -466,10 +492,10 @@ function render() {
   if(!list.length){$("rows").innerHTML='<tr><td colspan="7" class="empty">Nenhuma oficina encontrada. Use “Vincular oficina” para cadastrar uma assinatura.</td></tr>';return;}
   $("rows").innerHTML=list.map(o=>{
     const s=subscriptionStatus(o),active=o.ativo!==false;
-    const cOrc=contagemOrcamentistas(o.uid),calc=mensalidadeCalculada(o.uid);
+    const cOrc=contagemOrcamentistas(o.uid),calc=mensalidadeCicloAtual(o),proxima=mensalidadeProximaRenovacao(o),pc=precosDoCiclo(o);
     const divergente=acessosOk&&Math.abs(Number(o.valorMensal||0)-calc)>0.005;
     const mensalidadeSub=!acessosOk?"Orçamentistas não carregados; mostrando o valor gravado"
-      :`${money(precos.valorBase)} base${cOrc.ativos?` + ${cOrc.ativos} × ${money(precos.valorOrcamentista)} orçamentista(s) ativo(s)`:" · nenhum orçamentista ativo"}${cOrc.aguardando?` · ${cOrc.aguardando} aguardando ativação (sem cobrança)`:""}${divergente?` · gravado: ${money(o.valorMensal)} (sincroniza ao salvar preços ou ativar/desativar)`:""}`;
+      :`ciclo atual: ${money(pc.valorBase)} base${cOrc.ativos?` + ${cOrc.ativos} × ${money(pc.valorOrcamentista)} orçamentista(s) ativo(s)`:" · nenhum orçamentista ativo"}${cOrc.aguardando?` · ${cOrc.aguardando} aguardando ativação (sem cobrança)`:""}${divergente?` · gravado: ${money(o.valorMensal)} (sincroniza ao ativar/desativar)`:""}${Math.abs(proxima-calc)>0.005?`<br><b>A partir da renovação${o.vencimento?` (venc. ${dateBR(o.vencimento)})`:""}: ${money(proxima)}</b> (${money(precos.valorBase)} base${cOrc.ativos?` + ${cOrc.ativos} × ${money(precos.valorOrcamentista)}`:""})`:""}`;
     return `<tr>
       <td><b>${esc(o.nomeOficina||"Oficina sem nome")}</b><div class="sub">${esc(o.email||"Sem e-mail")}</div><div class="sub">UID: ${esc(o.uid)}</div></td>
       <td>${esc(o.plano||"Mensal")}<div class="sub">Até ${esc(o.limiteUsuarios||1)} usuário(s)</div></td>
@@ -519,7 +545,7 @@ function renderOrcamentistas() {
     return `<div class="orc-row${pendente?" pendente":""}">
       <div style="min-width:0;flex:1"><b>${esc(a.nome||"Sem nome")}</b> ${pill}
       <div class="sub">${esc(a.email||"Sem e-mail")} · Oficina: ${esc(nomeOficinaPorUid(a.oficinaUid))}</div>
-      <div class="sub">${pendente?"Pedido em":"Desde"} ${fmtDataAcesso(a.criadoEm)}${ativo?` · soma ${money(precos.valorOrcamentista)}/mês à mensalidade da oficina`:" · sem cobrança enquanto não estiver ativo"}</div></div>
+      <div class="sub">${pendente?"Pedido em":"Desde"} ${fmtDataAcesso(a.criadoEm)}${ativo?` · soma ${money(precosDoCiclo(offices.find(x=>x.uid===a.oficinaUid)).valorOrcamentista)}/mês no ciclo atual (${money(precos.valorOrcamentista)} a partir da renovação)`:" · sem cobrança enquanto não estiver ativo"}</div></div>
       <div class="actions">${botoes}</div>
     </div>`;
   }).join("");
@@ -528,9 +554,11 @@ async function alterarStatusOrcamentista(a,novoStatus) {
   const nome=a.nome||a.email||a.uid,oficina=nomeOficinaPorUid(a.oficinaUid);
   const ativosAtual=contagemOrcamentistas(a.oficinaUid).ativos;
   const ativosDepois=Math.max(0,ativosAtual+(novoStatus==="ativo"&&a.status!=="ativo"?1:novoStatus!=="ativo"&&a.status==="ativo"?-1:0));
-  const novaMensalidade=round2(precos.valorBase+precos.valorOrcamentista*ativosDepois);
+  const pcCiclo=precosDoCiclo(offices.find(x=>x.uid===a.oficinaUid));
+  const novaMensalidade=round2(pcCiclo.valorBase+pcCiclo.valorOrcamentista*ativosDepois);
+  const novaProxima=round2(precos.valorBase+precos.valorOrcamentista*ativosDepois);
   const acao=novoStatus==="ativo"?(a.status==="desativado"?"Reativar":"Ativar"):(a.status==="aguardando_ativacao"?"Recusar":"Desativar");
-  if (!confirm(`${acao} o orçamentista ${nome} (${a.email||"sem e-mail"}) da oficina ${oficina}?\n\nMensalidade da oficina depois: ${money(novaMensalidade)} (${money(precos.valorBase)} base + ${ativosDepois} × ${money(precos.valorOrcamentista)}).`)) return;
+  if (!confirm(`${acao} o orçamentista ${nome} (${a.email||"sem e-mail"}) da oficina ${oficina}?\n\nMensalidade no ciclo atual: ${money(novaMensalidade)} (${money(pcCiclo.valorBase)} base + ${ativosDepois} × ${money(pcCiclo.valorOrcamentista)}). A partir da renovação: ${money(novaProxima)}.`)) return;
   try {
     await setDoc(doc(db,"acessos",a.uid),{status:novoStatus,atualizadoEm:serverTimestamp()},{merge:true});
   } catch(err) { alert("Não foi possível alterar o acesso: "+err.message); return; }
@@ -540,7 +568,7 @@ async function alterarStatusOrcamentista(a,novoStatus) {
     const sincronizado=await sincronizarValorMensal(a.oficinaUid);
     if (sincronizado===null) aviso="\n\nAtenção: a oficina deste orçamentista não está vinculada no painel, então nenhuma mensalidade foi gravada.";
   } catch(err) {
-    aviso="\n\nAtenção: o status foi alterado, mas a mensalidade gravada da oficina não foi sincronizada ("+err.message+"). Salve os preços para recalcular.";
+    aviso="\n\nAtenção: o status foi alterado, mas a mensalidade gravada da oficina não foi sincronizada ("+err.message+"). Confira a mensalidade gravada da oficina.";
   }
   render(); renderOrcamentistas();
   alert((novoStatus==="ativo"?"Orçamentista ativado.":"Orçamentista desativado.")+aviso);
@@ -548,8 +576,10 @@ async function alterarStatusOrcamentista(a,novoStatus) {
 async function excluirOrcamentista(a) {
   const nome=a.nome||a.email||a.uid,oficina=nomeOficinaPorUid(a.oficinaUid);
   const ativosDepois=Math.max(0,contagemOrcamentistas(a.oficinaUid).ativos-(a.status==="ativo"?1:0));
-  const novaMensalidade=round2(precos.valorBase+precos.valorOrcamentista*ativosDepois);
-  if (!confirm(`Excluir DEFINITIVAMENTE o orçamentista ${nome} (${a.email||"sem e-mail"}) da oficina ${oficina}?\n\nIsso apaga o acesso e o convite dele, é irreversível, ele não entra mais e o e-mail fica livre para um novo convite (desta ou de outra oficina). Os orçamentos, OS e demais dados da oficina feitos por ele NÃO são apagados — some só o registro de acesso.\n\nMensalidade da oficina depois: ${money(novaMensalidade)} (${money(precos.valorBase)} base + ${ativosDepois} × ${money(precos.valorOrcamentista)}).`)) return;
+  const pcCiclo=precosDoCiclo(offices.find(x=>x.uid===a.oficinaUid));
+  const novaMensalidade=round2(pcCiclo.valorBase+pcCiclo.valorOrcamentista*ativosDepois);
+  const novaProxima=round2(precos.valorBase+precos.valorOrcamentista*ativosDepois);
+  if (!confirm(`Excluir DEFINITIVAMENTE o orçamentista ${nome} (${a.email||"sem e-mail"}) da oficina ${oficina}?\n\nIsso apaga o acesso e o convite dele, é irreversível, ele não entra mais e o e-mail fica livre para um novo convite (desta ou de outra oficina). Os orçamentos, OS e demais dados da oficina feitos por ele NÃO são apagados — some só o registro de acesso.\n\nMensalidade no ciclo atual: ${money(novaMensalidade)} (${money(pcCiclo.valorBase)} base + ${ativosDepois} × ${money(pcCiclo.valorOrcamentista)}). A partir da renovação: ${money(novaProxima)}.`)) return;
   const chaveConvite=a.conviteId||(a.email?emailChave(a.email):"");
   let conviteRestou=false;
   if (chaveConvite) {
@@ -567,7 +597,7 @@ async function excluirOrcamentista(a) {
     const sincronizado=await sincronizarValorMensal(a.oficinaUid);
     if (sincronizado===null) aviso+="\n\nA oficina deste orçamentista não está vinculada no painel, então nenhuma mensalidade foi gravada.";
   } catch(err) {
-    aviso+="\n\nAtenção: o funcionário foi excluído, mas a mensalidade gravada da oficina não foi sincronizada ("+err.message+"). Salve os preços para recalcular.";
+    aviso+="\n\nAtenção: o funcionário foi excluído, mas a mensalidade gravada da oficina não foi sincronizada ("+err.message+"). Confira a mensalidade gravada da oficina.";
   }
   render(); renderOrcamentistas();
   alert("Orçamentista excluído definitivamente."+aviso);
@@ -588,23 +618,19 @@ $("savePricesBtn").addEventListener("click",async()=>{
     alert("Informe valores válidos (zero ou mais) para o valor base e o adicional por orçamentista."); return;
   }
   const novos={valorBase:round2(valorBase),valorOrcamentista:round2(valorOrcamentista)};
-  if (!confirm(`Salvar os preços?\n\nValor base: ${money(precos.valorBase)} → ${money(novos.valorBase)}\nAdicional por orçamentista ativo: ${money(precos.valorOrcamentista)} → ${money(novos.valorOrcamentista)}\n\nA mensalidade gravada de todas as ${offices.length} oficina(s) será recalculada (base + adicional × orçamentistas ativos), substituindo valores antigos. Pagamentos já registrados não mudam.`)) return;
+  if (!confirm(`Salvar os preços novos?\n\nValor base: ${money(precos.valorBase)} → ${money(novos.valorBase)}\nAdicional por orçamentista ativo: ${money(precos.valorOrcamentista)} → ${money(novos.valorOrcamentista)}\n\nNENHUMA das ${offices.length} oficina(s) muda de valor no mês já em uso: cada uma continua no valor atual até o vencimento dela, e o preço novo passa a valer a partir da renovação de cada uma. Oficina nova, vinculada depois, já entra no preço novo. Pagamentos já registrados não mudam.`)) return;
   $("savePricesBtn").disabled=true;
   try {
+    const falhasCarimbo=await carimbarPrecosDoCiclo(precos);
     await setDoc(doc(db,"administracao","precos"),{...novos,atualizadoEm:serverTimestamp()},{merge:true});
     precos=novos;
     $("priceBase").value=precos.valorBase.toFixed(2);
     $("priceOrc").value=precos.valorOrcamentista.toFixed(2);
     $("pricesInfo").textContent="";
     let aviso="";
-    if (!acessosOk) {
-      aviso="\n\nAtenção: os orçamentistas não foram carregados, então as mensalidades gravadas NÃO foram recalculadas. Atualize o painel e salve os preços de novo.";
-    } else {
-      const falhas=await sincronizarTodasMensalidades();
-      if (falhas.length) aviso=`\n\nAtenção: ${falhas.length} oficina(s) não tiveram a mensalidade recalculada (${falhas.join(", ")}). Atualize o painel e salve os preços de novo.`;
-    }
+    if (falhasCarimbo.length) aviso=`\n\nAtenção: ${falhasCarimbo.length} oficina(s) não tiveram os preços do ciclo atual carimbados (${falhasCarimbo.join(", ")}); nelas o valor da próxima renovação pode aparecer já no ciclo atual. Atualize o painel e salve os preços de novo.`;
     render(); renderOrcamentistas();
-    alert("Preços salvos."+aviso);
+    alert("Preços novos salvos. Eles valem a partir da renovação de cada oficina; o mês em uso não muda."+aviso);
   } catch(err) { alert("Erro ao salvar os preços: "+err.message); }
   finally { $("savePricesBtn").disabled=false; }
 });
@@ -626,13 +652,14 @@ function openOffice(o=null) {
   $("fName").value=o?.nomeOficina||""; $("fEmail").value=o?.email||"";
   $("fPlan").value=o?.plano||"Mensal";
   const cOrc=o?contagemOrcamentistas(o.uid):{ativos:0,aguardando:0};
-  const mensalidadeAtual=o?(acessosOk?mensalidadeCalculada(o.uid):Number(o.valorMensal||precos.valorBase)):precos.valorBase;
+  const mensalidadeAtual=o?(acessosOk?mensalidadeCicloAtual(o):Number(o.valorMensal||precos.valorBase)):precos.valorBase;
+  const pcAtual=o?precosDoCiclo(o):precos, proximaRenov=o?mensalidadeProximaRenovacao(o):precos.valorBase;
   $("fPrice").value=mensalidadeAtual.toFixed(2);
   $("fPriceInfo").textContent=o&&!acessosOk
     ? "Orçamentistas não carregados; mostrando o valor gravado. Atualize o painel antes de salvar."
     : o
-      ? `${money(precos.valorBase)} base + ${cOrc.ativos} orçamentista(s) ativo(s) × ${money(precos.valorOrcamentista)}${cOrc.aguardando?` · ${cOrc.aguardando} aguardando ativação (sem cobrança)`:""}. Para mudar, ajuste a seção Preços ou ative/desative orçamentistas.`
-      : `${money(precos.valorBase)} base (1 administrador). Cada orçamentista ativo soma ${money(precos.valorOrcamentista)}. Para mudar, ajuste a seção Preços.`;
+      ? `Ciclo atual: ${money(pcAtual.valorBase)} base + ${cOrc.ativos} orçamentista(s) ativo(s) × ${money(pcAtual.valorOrcamentista)}${cOrc.aguardando?` · ${cOrc.aguardando} aguardando ativação (sem cobrança)`:""}.${Math.abs(proximaRenov-mensalidadeAtual)>0.005?` A partir da renovação${o.vencimento?` (venc. ${dateBR(o.vencimento)})`:""}: ${money(proximaRenov)}.`:""} Reajuste de preço só vale na renovação (seção Preços).`
+      : `${money(precos.valorBase)} base (1 administrador), preço vigente para oficina nova. Cada orçamentista ativo soma ${money(precos.valorOrcamentista)}.`;
   $("fDue").value=o?.vencimento||todayISO(); $("fLimit").value=o?.limiteUsuarios||1;
   $("fNotes").value=o?.observacoes||"";
   $("unlinkBtn").style.display=o?"":"none";
@@ -669,7 +696,8 @@ $("officeForm").addEventListener("submit",async e=>{
   const data={
     email:$("fEmail").value.trim().toLowerCase(), nomeOficina:$("fName").value.trim(),
     plano:$("fPlan").value,
-    valorMensal:acessosOk?mensalidadeCalculada(uid):(existing?Number(existing.valorMensal||precos.valorBase):precos.valorBase),
+    valorMensal:existing?(acessosOk?mensalidadeCicloAtual(existing):Number(existing.valorMensal||precos.valorBase)):(acessosOk?mensalidadeCalculada(uid):precos.valorBase),
+    precosCiclo:existing?precosDoCiclo(existing):precos,
     vencimento:novoVenc, limiteUsuarios:Number($("fLimit").value||1),
     observacoes:$("fNotes").value.trim(),
     ativo:desbloquear?true:(existing?existing.ativo!==false:true),
@@ -718,7 +746,15 @@ const PLAN_MONTHS={Mensal:1,Trimestral:3,Semestral:6,Anual:12};
 function openPayment(o){
   currentPaymentUid=o.uid;
   $("paymentOffice").textContent=(o.nomeOficina||o.email||o.uid)+" · "+o.email;
-  $("pAmount").value=Number(o.valorMensal||0).toFixed(2);$("pDate").value=todayISO();
+  const vencido=o.vencimento&&o.vencimento<todayISO();
+  const valorRenovacao=acessosOk?mensalidadeProximaRenovacao(o):Number(o.valorMensal||0);
+  const valorCiclo=acessosOk?mensalidadeCicloAtual(o):Number(o.valorMensal||0);
+  $("pAmount").value=(vencido?valorCiclo:valorRenovacao).toFixed(2);$("pDate").value=todayISO();
+  $("pAmountInfo").textContent=vencido
+    ? `Oficina vencida em ${dateBR(o.vencimento)}: cobrando o ciclo já usado, ${money(valorCiclo)}. A partir desta renovação a mensalidade passa a ${money(valorRenovacao)}.`
+    : Math.abs(valorRenovacao-valorCiclo)>0.005
+      ? `Renovação: o ciclo atual era ${money(valorCiclo)}; a partir desta renovação vale o preço novo, ${money(valorRenovacao)}.`
+      : `Mensalidade da renovação: ${money(valorRenovacao)} (base + orçamentistas ativos).`;
   const base=(o.vencimento && o.vencimento>=todayISO())?o.vencimento:todayISO();
   const plano=o.plano||"Mensal", meses=PLAN_MONTHS[plano];
   $("pNextDue").value=meses?addMonthsISO(base,meses):addDaysISO(base,30);
@@ -825,6 +861,8 @@ $("paymentForm").addEventListener("submit",async e=>{
     await addDoc(collection(db,"oficinas",o.uid,"pagamentos"),pagamento);
     await setDoc(doc(db,"oficinas",o.uid),{
       vencimento:$("pNextDue").value,ativo:true,statusPagamento:"em_dia",
+      valorMensal:acessosOk?mensalidadeProximaRenovacao(o):Number(o.valorMensal||0),
+      precosCiclo:precos,
       ultimoPagamento:$("pDate").value,atualizadoEm:serverTimestamp()
     },{merge:true});
     closePayment();await loadAll();alert("Pagamento registrado e assinatura renovada.");
@@ -971,8 +1009,8 @@ $("saveLimitBtn").addEventListener("click",async()=>{
   catch(err){alert("Erro ao salvar limite: "+err.message);}
 });
 $("exportBtn").addEventListener("click",()=>{
-  const cols=["uid","nomeOficina","email","plano","valorMensal","mensalidadeCalculada","orcamentistasAtivos","orcamentistasAguardando","vencimento","ativo","statusPagamento","limiteUsuarios","ultimoPagamento"];
-  const linhas=offices.map(o=>{const c=contagemOrcamentistas(o.uid);return {...o,mensalidadeCalculada:acessosOk?mensalidadeCalculada(o.uid):o.valorMensal,orcamentistasAtivos:c.ativos,orcamentistasAguardando:c.aguardando};});
+  const cols=["uid","nomeOficina","email","plano","valorMensal","mensalidadeProximaRenovacao","orcamentistasAtivos","orcamentistasAguardando","vencimento","ativo","statusPagamento","limiteUsuarios","ultimoPagamento"];
+  const linhas=offices.map(o=>{const c=contagemOrcamentistas(o.uid);return {...o,mensalidadeProximaRenovacao:acessosOk?mensalidadeProximaRenovacao(o):o.valorMensal,orcamentistasAtivos:c.ativos,orcamentistasAguardando:c.aguardando};});
   const lines=[cols.join(";"),...linhas.map(o=>cols.map(k=>`"${String(o[k]??"").replace(/"/g,'""')}"`).join(";"))];
   const blob=new Blob(["\ufeff"+lines.join("\r\n")],{type:"text/csv;charset=utf-8"});
   const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="assinaturas_sio.csv";a.click();URL.revokeObjectURL(a.href);
