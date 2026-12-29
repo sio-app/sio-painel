@@ -1075,16 +1075,16 @@ $("notifForm").addEventListener("submit",async e=>{
 });
 
 
-/* ===== Respostas automáticas do chat (coleção "chat_respostas") ===== */
+/* ===== Respostas automáticas do chat (coleção "respostasAutomaticas") ===== */
 let chatRespostas = [];
 let currentChatId = null;
 async function loadChatRespostas() {
   try {
-    const snap = await getDocs(collection(db,"chat_respostas"));
+    const snap = await getDocs(collection(db,"respostasAutomaticas"));
     chatRespostas = snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.atualizadoEm||b.criadoEm||0)-(a.atualizadoEm||a.criadoEm||0));
     renderChatRespostas();
   } catch(err) {
-    $("chatList").innerHTML = `<div class="empty">Erro ao carregar as respostas do chat: ${esc(err.message)}. Confira se as regras do Firestore incluem a coleção <code>chat_respostas</code> (botão “Regras de segurança”).</div>`;
+    $("chatList").innerHTML = `<div class="empty">Erro ao carregar as respostas do chat: ${esc(err.message)}. Confira se as regras do Firestore incluem a coleção <code>respostasAutomaticas</code> (botão “Regras de segurança”).</div>`;
   }
 }
 function renderChatRespostas() {
@@ -1093,7 +1093,7 @@ function renderChatRespostas() {
     const ativa = r.ativo !== false;
     const palavras = Array.isArray(r.palavrasChave) ? r.palavrasChave.join(", ") : (r.palavrasChave || "");
     return `<div style="display:flex;gap:12px;align-items:flex-start;justify-content:space-between;padding:12px 0;border-bottom:1px solid #edf0f4">
-      <div style="min-width:0;flex:1"><b>${esc(r.titulo||"Resposta do chat")}</b> <span class="sub">${ativa ? "Ativa" : "Desativada"}</span><div class="sub">Palavras-chave: ${esc(palavras)}</div><div style="margin-top:6px;white-space:pre-wrap;word-break:break-word">${esc(r.resposta||"")}</div></div>
+      <div style="min-width:0;flex:1"><b>${esc(r.titulo||r.pergunta||"Resposta do chat")}</b> <span class="sub">${ativa ? "Ativa" : "Desativada"}</span><div class="sub">Palavras-chave: ${esc(palavras)}</div><div style="margin-top:6px;white-space:pre-wrap;word-break:break-word">${esc(r.resposta||"")}</div></div>
       <div class="actions"><button class="soft" data-caction="edit" data-id="${esc(r.id)}">Editar</button><button class="soft" data-caction="toggle" data-id="${esc(r.id)}">${ativa ? "Desativar" : "Ativar"}</button><button class="danger" data-caction="delete" data-id="${esc(r.id)}">Excluir</button></div>
     </div>`;
   }).join("");
@@ -1101,7 +1101,7 @@ function renderChatRespostas() {
 function openChatResposta(r=null) {
   currentChatId = r ? r.id : null;
   $("chatModalTitle").textContent = r ? "Editar resposta do chat" : "Adicionar resposta do chat";
-  $("cTitulo").value = r?.titulo || "";
+  $("cTitulo").value = r?.titulo || r?.pergunta || "";
   $("cPalavras").value = Array.isArray(r?.palavrasChave) ? r.palavrasChave.join(", ") : (r?.palavrasChave || "");
   $("cResposta").value = r?.resposta || "";
   $("cAtivo").checked = r ? r.ativo !== false : true;
@@ -1117,12 +1117,12 @@ $("chatList").addEventListener("click",async e=>{
   try {
     if (b.dataset.caction==="edit") openChatResposta(r);
     if (b.dataset.caction==="toggle") {
-      await setDoc(doc(db,"chat_respostas",r.id),{ativo:r.ativo===false,atualizadoEm:Date.now()},{merge:true});
+      await setDoc(doc(db,"respostasAutomaticas",r.id),{ativo:r.ativo===false,atualizadoEm:Date.now()},{merge:true});
       await loadChatRespostas();
     }
     if (b.dataset.caction==="delete") {
       if (!confirm("Excluir esta resposta do chat? Ela deixará de aparecer para todas as oficinas.")) return;
-      await deleteDoc(doc(db,"chat_respostas",r.id));
+      await deleteDoc(doc(db,"respostasAutomaticas",r.id));
       await loadChatRespostas();
     }
   } catch(err) { alert("Não foi possível concluir: "+err.message); }
@@ -1136,10 +1136,16 @@ $("chatForm").addEventListener("submit",async e=>{
   if (!palavrasChave || !resposta) return;
   try {
     const agora = Date.now();
+    // O index do SIO lê pergunta/tipo/palavrasChave/resposta/ativo;
+    // titulo fica só como rótulo do painel. Título vazio usa a 1ª
+    // palavra-chave como pergunta, senão a resposta não aparece no chat.
+    const pergunta = titulo || palavrasChave.split(",")[0].trim();
+    const atual = currentChatId ? chatRespostas.find(x=>x.id===currentChatId) : null;
+    const tipo = (atual && atual.tipo) || "pergunta";
     if (currentChatId) {
-      await setDoc(doc(db,"chat_respostas",currentChatId),{titulo,palavrasChave,resposta,ativo,atualizadoEm:agora},{merge:true});
+      await setDoc(doc(db,"respostasAutomaticas",currentChatId),{titulo,pergunta,tipo,palavrasChave,resposta,ativo,atualizadoEm:agora},{merge:true});
     } else {
-      await addDoc(collection(db,"chat_respostas"),{titulo,palavrasChave,resposta,ativo,criadoEm:agora,atualizadoEm:agora,publicadoPor:auth.currentUser.email||""});
+      await addDoc(collection(db,"respostasAutomaticas"),{titulo,pergunta,tipo,palavrasChave,resposta,ativo,criadoEm:agora,atualizadoEm:agora,publicadoPor:auth.currentUser.email||""});
     }
     closeChatResposta(); await loadChatRespostas();
   } catch(err) { alert("Erro ao salvar a resposta do chat: "+err.message); }
@@ -1157,6 +1163,8 @@ Resumo de conferência (não substitui o arquivo; confira nele):
 - cada oficina lê os próprios dados da assinatura;
 - o orçamentista só acessa a oficina à qual está vinculado e com o
   status ativo;
+- as respostas automáticas do chat ficam na coleção respostasAutomaticas
+  (oficina logada lê; só o administrador cria, edita e exclui);
 - ninguém além do administrador altera preços ou valorMensal; o dono
   pode desativar e excluir definitivamente o acesso/convite do
   funcionário da oficina dele (o funcionário não se exclui).
